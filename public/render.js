@@ -138,18 +138,10 @@ export class Renderer {
   constructor() { this.S = null; this.A = {}; this.last = null; this.n = 0; this.inkCache = new Map(); this.dirty(); }
   dirty() { this.done = null; this.reds = []; this.ui = null; this.win = null; }
   setLast(c) {                                                   // 動画の最後のコマ。輪郭を軽く補正して結果画面の土台にする
-    this.last = c; this.char = null; this.dirty(); this.base = null; if (!c) return;
+    this.last = c; this.dirty(); this.base = null; if (!c) return;
     const o = canvas(), x = ctxOf(o, true); x.drawImage(c, 0, 0); const d = x.getImageData(0, 0, W, H), p = d.data, b = ctxOf(blurCanvas(c, 2, 2), true).getImageData(0, 0, W, H).data;
     for (let i = 0; i < p.length; i += 4) for (let k = 0; k < 3; k++) p[i + k] = p[i + k] * 1.3 - b[i + k] * .3;
     x.putImageData(d, 0, 0); this.base = o;
-  }
-  setMask(c) { this.mask = c; this.char = null; this.dirty(); }
-  getChar() {
-    if (this.char || !this.mask || !this.base) return this.char;
-    const o = canvas(), x = ctxOf(o, true), t = canvas(), y = ctxOf(t, true); x.drawImage(this.base, 0, 0); y.drawImage(this.mask, 0, 0);
-    const d = x.getImageData(0, 0, W, H), m = y.getImageData(0, 0, W, H).data;
-    for (let i = 3; i < m.length; i += 4) d.data[i] = clamp((m[i] / 255 - .12) / .33, 0, 1) * 255;   // AIが迷った所は残す側に寄せる（余分は押せば消せる）
-    x.putImageData(d, 0, 0); return this.char = o;
   }
   ink(src, range) {
     const img = this.A.inks[src]; if (!img) return null;
@@ -162,10 +154,8 @@ export class Renderer {
     const S = this.S, cx = S.hx / 100 * W, cy = S.hy / 100 * H, k = .45 * S.shake / 100;
     const tx = clamp(cx * (1 - z) + sx * k * (z - 1) * W, W * (1 - z), 0), ty = clamp(cy * (1 - z) + sy * k * (z - 1) * H, H * (1 - z), 0);
     x.save(); x.imageSmoothingQuality = 'high'; x.setTransform(z, 0, 0, z, tx, ty);
-    const ch = this.getChar();
-    if (!only) { if (S.bg === 'color' && ch) { x.fillStyle = S.bgColor; x.fillRect(0, 0, W, H); } else if (this.base) x.drawImage(this.base, 0, 0); }
+    if (this.base) x.drawImage(this.base, 0, 0);
     for (const l of S.layers) {
-      if (l.type === 'char') { if (ch && l.on) x.drawImage(ch, 0, 0); else if (only && this.base) x.drawImage(this.base, 0, 0); continue; }
       if (only || !l.on) continue;
       const im = this.ink(l.src, l.range); if (!im) continue;
       x.save(); x.globalAlpha = l.o / 100;
@@ -183,7 +173,7 @@ export class Renderer {
     const c = canvas(), y = ctxOf(c, true); this.stack(y, a[0], a[1], a[2], 1, true);
     const d = x.getImageData(0, 0, W, H), p = d.data, q = y.getImageData(0, 0, W, H).data, n = W * H, g = new Float32Array(n);
     for (let i = 0; i < n; i++) g[i] = .299 * p[i * 4] + .587 * p[i * 4 + 1] + .114 * p[i * 4 + 2];
-    const f = blurPlane(g, W, H, 12), hasMask = !!this.getChar(), m = canvas(), z = ctxOf(m, true), cx = S.hx / 100 * W, cy = S.hy / 100 * H;
+    const f = blurPlane(g, W, H, 12), m = canvas(), z = ctxOf(m, true), cx = S.hx / 100 * W, cy = S.hy / 100 * H;
     let s = 7 + j * 31; const rnd = (l, h) => { s = (s * 16807) % 2147483647; return l + (h - l) * s / 2147483647; };
     for (let i = 0; i < 70; i++) {                               // 中心へ向かう集中線
       const t = i / 70 * 2 * Math.PI + rnd(-.04, .04), w = rnd(.006, .022), r = rnd(620, 900); z.beginPath(); z.moveTo(cx + r * Math.cos(t), cy + r * Math.sin(t));
@@ -193,8 +183,8 @@ export class Renderer {
     for (let i = 0; i < n; i++) {
       const k = i * 4, R = p[k], Gg = p[k + 1], B = p[k + 2];
       let t = clamp((g[i] - 70) / 50, 0, 1); if (g[i] > 38) t = Math.max(t, .85 * clamp((g[i] - f[i] - 14) / 14, 0, 1));
-      const chA = hasMask ? q[k + 3] / 255 : 0; t *= 1 - L[k + 3] / 255 * (1 - chA);
-      let e = 0; if (S.glow && q[k + 3] > 200 && Math.abs(q[k] - R) + Math.abs(q[k + 1] - Gg) + Math.abs(q[k + 2] - B) < 24) {
+      t *= 1 - L[k + 3] / 255;
+      let e = 0; if (S.glow && Math.abs(q[k] - R) + Math.abs(q[k + 1] - Gg) + Math.abs(q[k + 2] - B) < 24) {
         const hi = Math.max(R, Gg, B), lo = Math.min(R, Gg, B); if (!(hi === R && Gg < R * .55)) e = clamp((hi - 165) / 40, 0, 1) * clamp(((hi - lo) / Math.max(hi, 1) - .42) / .12, 0, 1);
       }
       p[k] = (14 + 186 * t) * (1 - e) + R * e; p[k + 1] = 14 * t * (1 - e) + Gg * e; p[k + 2] = (5 + 31 * t) * (1 - e) + B * e;

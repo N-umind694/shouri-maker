@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
 <title>勝利演出メーカー</title>
-<meta name="description" content="動画を入れるだけで、格闘ゲーム風の勝利演出を作れるサイト。キャラの切り抜き、墨の合成、名前とセリフ、BGMを付けてMP4で保存できます。素材はブラウザの中だけで処理します。">
+<meta name="description" content="動画を入れるだけで、格闘ゲーム風の勝利演出を作れるサイト。墨の合成、名前とセリフ、BGMを付けてMP4で保存できます。素材はブラウザの中だけで処理します。">
 <meta property="og:title" content="勝利演出メーカー"><meta property="og:description" content="動画を入れるだけで、格闘ゲーム風の勝利演出を作れます。"><meta property="og:type" content="website">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Noto+Sans+JP:wght@400;700&display=swap">
@@ -77,23 +77,18 @@ ol button{padding:4px 10px}ol .nm{border:0;background:none;text-align:left;justi
   <details><summary>アイコンの位置を直す</summary><h3>左</h3><div id="c-left"></div><h3>右</h3><div id="c-right"></div></details></section>
 
 <section id="t-layer" hidden>
-  <h2>キャラの切り抜き</h2><p id="auton" role="status"></p>
-  <div class="row"><button id="fix">おかしい所を直す</button><button id="auto" class="main" hidden>切り抜く</button><button id="hand" hidden>手で切り抜く</button></div>
-  <div id="fixp" hidden><p class="note">上の画面で、いらない所を押すと消えます。緑の所を押すと戻ります。なぞって直すこともできます。</p><div class="row"><button id="fixend" class="main">直し終わり</button><button id="mundo" disabled>1つ戻す</button></div></div>
   <h2>墨を選ぶ</h2><div id="inks"></div>
-  <h2>墨の置き方</h2><div class="row"><button data-p="split">前と後ろに分ける</button><button data-p="back">後ろだけ</button><button data-p="front">前だけ</button></div>
   <details id="d-layer"><summary>墨を1つずつ調整する</summary><p class="note">上にあるものほど手前です。選んだ墨は、上の画面を指でなぞると動かせます。</p><ol id="list"></ol>
     <div id="ed"><label class="t">素材<select id="l-src"></select></label>
     <label class="t">使う部分<select id="l-range"><option value="all">全体</option><option value="left">左側</option><option value="right">右側</option><option value="top">上側</option><option value="bottom">下側</option></select></label>
     <div id="c-layer"></div><div class="row"><button id="l-fh">左右反転</button><button id="l-fv">上下反転</button><button id="l-dup">複製</button><button id="l-del">削除</button></div></div>
-    <div class="row"><button id="l-add">墨を重ねる</button></div>
-    <h3>いちばん奥の背景</h3><div class="row" id="bg"><button data-v="frame">元の背景</button><button data-v="color">単色</button><input type="color" id="bgColor" aria-label="背景の色" style="height:44px;width:60px;padding:2px;border:1px solid var(--ink);background:none"></div></details></section>
+    <div class="row"><button id="l-add">墨を重ねる</button></div></details></section>
 
 <section id="t-more" hidden><h2>音</h2><div id="snds"></div><p class="note" style="margin-top:12px">BGMは自分の曲にも替えられます。</p>
   <details><summary>音量を変える</summary><div id="c-snd"></div></details>
   <details id="d-hit"><summary>切り替えの衝撃を変える</summary><p class="note">上の画面を押すと、寄りと揺れの中心を決められます。</p><div id="c-hit"></div>
   <label class="c"><input type="checkbox" id="glow">赤黒の画面で目の光を残す</label><label class="c"><input type="checkbox" id="showUI">結果画面のメニューとスコアを出す</label></details>
-  <details><summary>キャラや最後の絵を画像で保存する</summary><div class="row"><button id="s-char">キャラだけ（透過PNG）</button><button id="s-frame">最後の絵（PNG）</button><label class="file">自分で切り抜いたPNGを使う<input type="file" id="f-mask" accept="image/png,image/webp"></label></div></details>
+  <details><summary>最後の絵を画像で保存する</summary><div class="row"><button id="s-frame">最後の絵（PNG）</button></div></details>
   <details><summary>動画の端の黒い線を削る</summary><div id="c-trim"></div></details>
   <div class="row" style="margin-top:22px"><button id="reset">最初の状態に戻す</button></div>
   <p style="margin:28px 0 0;font-size:13px;text-align:right"><a href="./LICENSES.txt" style="color:var(--sub);text-decoration:none">ライセンス</a></p></section>

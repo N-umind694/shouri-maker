@@ -11,6 +11,5 @@
 |`public/index.html`|画面|
 |`public/app.js`|操作、動画の読み込み、書き出し|
 |`public/render.js`|演出の描画|
-|`public/seg.js`|キャラの切り抜き|
 |`public/sample/`|標準のBGMと墨|
-|`public/vendor/`|外部ライブラリと切り抜き用モデル（`public/LICENSES.txt` 参照）|
+|`public/vendor/`|外部ライブラリ（`public/LICENSES.txt` 参照）|
