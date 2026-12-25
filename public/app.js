@@ -5,12 +5,12 @@ const view = $('view'), vx = view.getContext('2d'), R = new Renderer();
 const layer = (src, range, o = {}) => ({ id: Math.random().toString(36).slice(2, 8), type: 'ink', src, range, on: true, x: 0, y: 0, s: 100, r: 0, o: 100, fh: false, fv: false, ...o });
 const START = () => ({
   name: '', call: 'WIN', l1: '', l2: '', winner: 'left', sl: 1, sr: 0, pct: 100, dur: 8, titleEnd: 2.07,
-  left: { z: 1, x: 50, y: 50 }, right: { z: 1, x: 50, y: 50 }, trimL: 0, trimR: 0, clips: null, red: 2, power: 100, shake: 100, hx: 50, hy: 50, glow: true, showUI: true, grow: 0,
+  left: { z: 1, x: 50, y: 50 }, right: { z: 1, x: 50, y: 50 }, trimL: 0, trimR: 0, clips: null, tr: 'red', noise: false, noiseLen: .4, fade: .4, red: 2, power: 100, shake: 100, hx: 50, hy: 50, glow: true, showUI: true, grow: 0,
   layers: [layer('ink3', 'all')], volB: 100, volV: 100, volE: 100, voiceAt: 0
 });
 let S = START(), A = { inks: {} }, B = {}, sel, tab = 't-edit', frames = [], pos = 239, playing = null, hist = [], busy = false, out = null, loadId = 0;
 R.A = A; R.S = S;
-const mode = () => tab === 't-layer' ? 'layer' : tab === 't-more' && $('d-hit').open ? 'hit' : tab;
+const mode = () => tab === 't-layer' ? 'layer' : tab === 't-cut' && $('d-hit').open ? 'hit' : tab;
 const work = t => { $('go').textContent = t || 'MP4を書き出す'; };
 const say = t => { $('msg').hidden = !t; $('msg').textContent = t || ''; };
 const img = blob => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('画像を読み込めませんでした')); i.src = URL.createObjectURL(blob); });
@@ -38,7 +38,10 @@ const Rs = {
   'c-trim': [range('trimL', '左', 0, 60, 1, 'px', 'motion'), range('trimR', '右', 0, 60, 1, 'px', 'motion')],
   'c-score': [range('sl', '左のスコア', 0, 9, 1, '', 'ui'), range('sr', '右のスコア', 0, 9, 1, '', 'ui'), range('pct', '左の勝率', 0, 100, 1, '%', 'ui')],
   'c-layer': [range('x', '横位置', -100, 100, 1, '%', 'pic', cur), range('y', '縦位置', -100, 100, 1, '%', 'pic', cur), range('s', '大きさ', 20, 300, 1, '%', 'pic', cur), range('r', '回転', -180, 180, 1, '°', 'pic', cur), range('o', '濃さ', 0, 100, 1, '%', 'pic', cur)],
-  'c-hit': [range('red', '赤黒のコマ数', 0, 5, 1, '', 'pic'), range('power', '寄りの強さ', 0, 160, 5, '%', 'pic'), range('shake', '揺れの強さ', 0, 200, 5, '%', 'pic'), range('titleEnd', '冒頭の文字', .5, 6, .1, '秒', 'none')],
+  'c-fade': [range('fade', 'フェードの長さ', .1, 1.5, .1, '秒', 'none')],
+  'c-noise': [range('noiseLen', 'ノイズの長さ', .1, 1.5, .1, '秒', 'none')],
+  'c-hit': [range('red', 'コマ数', 0, 5, 1, '', 'pic'), range('power', '寄りの強さ', 0, 160, 5, '%', 'pic'), range('shake', '揺れの強さ', 0, 200, 5, '%', 'pic')],
+  'c-title': [range('titleEnd', '冒頭の文字', .5, 6, .1, '秒', 'none')],
   'c-snd': [range('volB', 'BGMの音量', 0, 100, 5, '%', 'snd'), range('volV', '声の音量', 0, 200, 5, '%', 'snd'), range('voiceAt', '声の開始', 0, 15, .1, '秒', 'snd'), range('volE', '効果音の音量', 0, 200, 5, '%', 'snd')]
 };
 for (const k of ['left', 'right']) Rs['c-' + k] = [range('z', '拡大', 1, 5, .02, '倍', 'icon', () => S[k]), range('x', '横', 0, 100, .5, '%', 'icon', () => S[k]), range('y', '縦', 0, 100, .5, '%', 'icon', () => S[k])];
@@ -58,6 +61,8 @@ for (const [k, n, m] of [['name', '1行目（勝者の名前）', 60], ['call', 
 }
 const choice = (box, k, what) => all(`#${box} button[data-v]`).forEach(b => b.onclick = () => { S[k] = b.dataset.v; sync(); changed(what); });
 choice('winner', 'winner', 'ui');
+all('#tr button').forEach(b => b.onclick = () => { S.tr = b.dataset.v; sync(); changed(); peek(); });
+$('noise').onchange = e => { S.noise = e.target.checked; sync(); changed(); peek(); };
 for (const k of ['glow', 'showUI']) $(k).onchange = e => { S[k] = e.target.checked; changed(); };
 
 // ---- 素材 ----
@@ -181,11 +186,13 @@ function seek(i) { pos = Math.max(0, Math.min(R.total() - 1, Math.round(i))); dr
 $('seek').oninput = e => { stopPlay(); stopSrc(); srcView = false; seek(+e.target.value); };
 const parts = () => [['bgm', S.volB, 0], ['voice', S.volV, S.voiceAt], ['se', S.volE, 0]].filter(p => A[p[0]] && p[1] > 0);
 function play1(c, dest, from, at) { for (const [k, v, t] of parts()) { const s = c.createBufferSource(), g = c.createGain(); s.buffer = A[k]; g.gain.value = v / 100; s.connect(g).connect(dest); const o = from - t; if (o < A[k].duration) s.start(at + Math.max(0, -o), Math.max(0, o)); (play1.on ||= []).push(s); } }
-$('play').onclick = async () => {
-  stopSrc(); if (playing) return stopPlay(); srcView = false; if (pos >= R.total() - 1) pos = 0; const c = ac(); if (c.state !== 'running') c.resume().catch(() => {});
-  for (let j = 0; j < S.red; j++) R.red(j); R.final(); if (S.showUI && !R.ui) R.buildUI();       // 重い処理を先に済ませて、再生を止めない
+$('play').onclick = () => { stopSrc(); if (playing) return stopPlay(); if (pos >= R.total() - 1) pos = 0; run(R.total()); };
+function peek() { if (busy || $('play').disabled) return; stopPlay(); stopSrc(); pos = Math.max(0, R.hit() - 18); run(Math.min(R.total(), R.hit() + 66)); }   // 切り替わりの前後だけ再生
+function run(end) {
+  srcView = false; const c = ac(); if (c.state !== 'running') c.resume().catch(() => {});
+  for (let j = 0; j < R.flashes(); j++) R.red(j); R.final(); if (S.showUI && !R.ui) R.buildUI();       // 重い処理を先に済ませて、再生を止めない
   const from = pos / FPS, t0 = c.currentTime + .06, p0 = performance.now() + 60, me = playing = {}; play1.on = []; play1(c, c.destination, from, t0); $('play').textContent = '停止';
-  const step = () => { if (playing !== me) return; const t = from + Math.max(0, (performance.now() - p0) / 1000), i = Math.floor(t * FPS); if (i >= R.total()) { pos = R.total() - 1; stopPlay(); return draw(); } pos = i; paintView(); requestAnimationFrame(step); }; step();
+  const step = () => { if (playing !== me) return; const t = from + Math.max(0, (performance.now() - p0) / 1000), i = Math.floor(t * FPS); if (i >= end) { pos = end - 1; stopPlay(); return draw(); } pos = i; paintView(); requestAnimationFrame(step); }; step();
 };
 function stopPlay() { if (!playing) return; playing = null; (play1.on || []).forEach(s => { try { s.stop(); } catch { } }); $('play').textContent = '再生'; draw(); }
 
@@ -227,15 +234,15 @@ $('l-del').onclick = () => { S.layers = S.layers.filter(l => l.id !== sel); sel 
 $('l-add').onclick = () => { const l = layer(Object.keys(A.inks)[0], 'all'); S.layers.push(l); sel = l.id; sync(); changed(); };
 
 // ---- 画面の同期 ----
-const TABS = [['t-edit', '動画'], ['t-text', '文字'], ['t-layer', '墨'], ['t-more', 'その他']];
+const TABS = [['t-edit', '動画'], ['t-text', '文字'], ['t-layer', '墨'], ['t-cut', '切り替え'], ['t-more', 'その他']];
 $('tabs').innerHTML = TABS.map(t => `<button role="tab" id="b-${t[0]}" aria-controls="${t[0]}">${t[1]}</button>`).join('');
-function show(t) { if (tab !== t && !busy && !$('go').disabled) say(''); stopSrc(); tab = t; srcView = true; if (t === 't-layer' || t === 't-text') toEnd(); sync(); draw(); }
+function show(t) { if (tab !== t && !busy && !$('go').disabled) say(''); stopSrc(); tab = t; srcView = true; if (t === 't-layer' || t === 't-text' || t === 't-cut') toEnd(); sync(); draw(); }
 TABS.forEach(t => $('b-' + t[0]).onclick = () => show(t[0]));
 function sync() {
   if (!cur()) sel = S.layers.find(l => l.type === 'ink')?.id;
   TABS.forEach(t => { $(t[0]).hidden = t[0] !== tab; $('b-' + t[0]).ariaSelected = t[0] === tab; });
   Object.values(Rs).flat().forEach(r => r.show()); for (const k of ['name', 'call', 'l1', 'l2']) if ($('i-' + k).value !== S[k]) $('i-' + k).value = S[k];
-  const press = (box, v) => all(`#${box} button[data-v]`).forEach(b => b.ariaPressed = b.dataset.v === v); press('winner', S.winner);
+  const press = (box, v) => all(`#${box} button[data-v]`).forEach(b => b.ariaPressed = b.dataset.v === v); press('winner', S.winner); press('tr', S.tr); $('noise').checked = S.noise; $('noise').parentElement.hidden = S.tr === 'noise'; $('c-noise').hidden = !S.noise && S.tr !== 'noise'; $('c-fade').hidden = S.tr !== 'fade'; $('d-hit').hidden = S.tr === 'fade'; Rs['c-hit'][0].el.parentElement.hidden = $('glow').parentElement.hidden = S.tr === 'noise';
   $('glow').checked = S.glow; $('showUI').checked = S.showUI; for (const [k] of [...SRC, ...SND]) { $('n-' + k).textContent = B[k]?.name || 'なし'; if ($('d-' + k)) $('d-' + k).disabled = !B[k]; }
   view.classList.toggle('grab', mode() === 'hit' || (mode() === 'layer' && !!cur()));
   $('usebox').hidden = !B.motion; $('f-motion').parentElement.classList.toggle('main', !B.motion);

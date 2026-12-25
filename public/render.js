@@ -136,7 +136,7 @@ function poly(x, pts, fill) { x.beginPath(); pts.forEach(p => x.lineTo(u(p[0]), 
 
 export class Renderer {
   constructor() { this.S = null; this.A = {}; this.last = null; this.n = 0; this.inkCache = new Map(); this.dirty(); }
-  dirty() { this.done = null; this.reds = []; this.ui = null; this.win = null; }
+  dirty() { this.done = null; this.inv = null; this.reds = []; this.ui = null; this.win = null; }
   setLast(c) {                                                   // 動画の最後のコマ。輪郭を軽く補正して結果画面の土台にする
     this.last = c; this.dirty(); this.base = null; if (!c) return;
     const o = canvas(), x = ctxOf(o, true); x.drawImage(c, 0, 0); const d = x.getImageData(0, 0, W, H), p = d.data, b = ctxOf(blurCanvas(c, 2, 2), true).getImageData(0, 0, W, H).data;
@@ -167,8 +167,15 @@ export class Renderer {
   }
   final() { if (!this.done) { this.done = canvas(); this.stack(ctxOf(this.done, true)); } return this.done; }
   impact(j) { const p = this.S.power / 100; return [1 + (ZOOM[j] - 1) * p, ...SHAKE[j], 1 + (BURST[j] - 1) * p]; }
-  red(j) {                                                       // 赤と黒だけの打撃コマ
+  // 切り替えの種類（S.tr）: red 赤黒 / mono 白黒 / both 赤黒と白黒を交互 / fade フェード / noise ノイズ
+  flashes() { const S = this.S; return S.tr === 'fade' || S.tr === 'noise' ? 0 : Math.min(HIT, S.tr === 'both' ? S.red * 2 : S.red); }
+  bright() {                                                     // 明るい絵の白黒は明暗を逆にして、画面が真っ白に光らないようにする
+    if (this.inv === null) { const c = canvas(64, 36), x = ctxOf(c, true); x.drawImage(this.final(), 0, 0, 64, 36); const p = x.getImageData(0, 0, 64, 36).data; let n = 0; for (let i = 0; i < p.length; i += 4) if (.299 * p[i] + .587 * p[i + 1] + .114 * p[i + 2] > 95) n++; this.inv = n > 64 * 36 * .5; }
+    return this.inv;
+  }
+  red(j) {                                                       // 2色だけの打撃コマ
     if (this.reds[j]) return this.reds[j];
+    const mono = this.S.tr === 'mono' || (this.S.tr === 'both' && j % 2 === 1), inv = mono && this.bright(), D = mono ? [12, 12, 13] : [14, 0, 5], K = mono ? [224, 224, 222] : [186, 14, 31];
     const o = canvas(), x = ctxOf(o, true), a = this.impact(j), S = this.S; this.stack(x, ...a);
     const c = canvas(), y = ctxOf(c, true); this.stack(y, a[0], a[1], a[2], 1, true);
     const d = x.getImageData(0, 0, W, H), p = d.data, q = y.getImageData(0, 0, W, H).data, n = W * H, g = new Float32Array(n);
@@ -183,11 +190,11 @@ export class Renderer {
     for (let i = 0; i < n; i++) {
       const k = i * 4, R = p[k], Gg = p[k + 1], B = p[k + 2];
       let t = clamp((g[i] - 70) / 50, 0, 1); if (g[i] > 38) t = Math.max(t, .85 * clamp((g[i] - f[i] - 14) / 14, 0, 1));
-      t *= 1 - L[k + 3] / 255;
+      const ln = L[k + 3] / 255; t = inv ? Math.max(1 - t, ln) : t * (1 - ln);
       let e = 0; if (S.glow && Math.abs(q[k] - R) + Math.abs(q[k + 1] - Gg) + Math.abs(q[k + 2] - B) < 24) {
-        const hi = Math.max(R, Gg, B), lo = Math.min(R, Gg, B); if (!(hi === R && Gg < R * .55)) e = clamp((hi - 165) / 40, 0, 1) * clamp(((hi - lo) / Math.max(hi, 1) - .42) / .12, 0, 1);
+        const hi = Math.max(R, Gg, B), lo = Math.min(R, Gg, B); if (!(hi === R && Gg < R * .55)) e = clamp((hi - (mono ? 205 : 165)) / 40, 0, 1) * clamp(((hi - lo) / Math.max(hi, 1) - .42) / .12, 0, 1);
       }
-      p[k] = (14 + 186 * t) * (1 - e) + R * e; p[k + 1] = 14 * t * (1 - e) + Gg * e; p[k + 2] = (5 + 31 * t) * (1 - e) + B * e;
+      p[k] = (D[0] + K[0] * t) * (1 - e) + R * e; p[k + 1] = (D[1] + K[1] * t) * (1 - e) + Gg * e; p[k + 2] = (D[2] + K[2] * t) * (1 - e) + B * e;
     }
     x.putImageData(d, 0, 0); return this.reds[j] = o;
   }
@@ -218,7 +225,26 @@ export class Renderer {
   }
   total() { return Math.round(this.S.dur * FPS); }
   hit() { return Math.min(this.n, this.total() - 72); }          // 切り替えの後に、結果を読む時間を残す
-  drawFrame(x, i, motion) {
+  // ノイズ。色ずれ、横ずれ、走査線、砂嵐を重ねる。コマ番号から決めるので、何度再生しても同じ絵になる
+  noiseAt(k) { const S = this.S; if (S.tr !== 'noise' && !S.noise) return 0; if (k < 0) return [.9, .65, .45, .25][-k - 1] || 0; const n = Math.max(2, Math.round(S.noiseLen * FPS)); return k < n ? 1 - .85 * k / n : 0; }
+  glitch(x, k, a) {
+    let s = 9001 + (k + 10) * 7919; const rnd = (l, h) => { s = (s * 16807) % 2147483647; return l + (h - l) * s / 2147483647; };
+    const [c, t] = this.tmp ||= [canvas(), canvas()], y = ctxOf(c), z = ctxOf(t), put = (g, img, ...q) => { g.globalCompositeOperation = 'copy'; g.drawImage(img, ...q); g.globalCompositeOperation = 'source-over'; };
+    x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; put(y, x.canvas, 0, 0);
+    const d = Math.round(26 * a * rnd(.5, 1)); x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
+    for (const [col, o] of [['#f00', -d], ['#0ff', d]]) { put(z, c, 0, 0); z.globalCompositeOperation = 'multiply'; z.fillStyle = col; z.fillRect(0, 0, W, H); z.globalCompositeOperation = 'source-over'; x.globalCompositeOperation = 'lighter'; x.drawImage(t, o, 0); } x.globalCompositeOperation = 'source-over';
+    put(y, x.canvas, 0, 0); const other = k < 0 ? this.final() : this.last;
+    for (let n = Math.round(5 + 15 * a); n--;) {                 // 帯ごとの横ずれ。切り替わりの前後だけ、もう片方の絵も混ぜる
+      const h = Math.round(rnd(6, rnd(20, 130))), Y = Math.round(rnd(0, H - h)), o = Math.round(rnd(-230, 230) * a), im = other && k > -3 && k < 4 && rnd(0, 1) < .35 ? other : c;
+      x.drawImage(im, 0, Y, W, h, o, Y, W, h); x.drawImage(im, 0, Y, W, h, o > 0 ? o - W : o + W, Y, W, h);
+    }
+    const g = this.grain ||= (() => { const c = canvas(256, 144), x = ctxOf(c), d = x.createImageData(256, 144); let s = 77; for (let i = 0; i < d.data.length; i += 4) { s = (s * 16807) % 2147483647; d.data[i] = d.data[i + 1] = d.data[i + 2] = s % 200; d.data[i + 3] = 255; } x.putImageData(d, 0, 0); return c; })();
+    x.imageSmoothingEnabled = false; x.globalAlpha = .22 * a; x.drawImage(g, rnd(0, 90) | 0, rnd(0, 50) | 0, 160, 90, 0, 0, W, H);
+    for (let n = Math.round(4 * a); n--;) { const h = rnd(8, 46), Y = rnd(0, H - h); x.globalAlpha = .75; x.drawImage(g, 0, rnd(0, 120) | 0, 256, 4, 0, Y, W, h); }
+    x.imageSmoothingEnabled = true; x.globalAlpha = .28 * a; x.fillStyle = '#000'; for (let Y = 0; Y < H; Y += 6) x.fillRect(0, Y, W, 2); x.globalAlpha = 1;
+  }
+  drawFrame(x, i, motion) { this.scene(x, i, motion); const k = i - this.hit(), a = this.noiseAt(k); if (a > 0) this.glitch(x, k, a); }
+  scene(x, i, motion) {
     const n = this.hit(), S = this.S; x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1;
     if (i < n) {
       if (motion) x.drawImage(motion, 0, 0, W, H); else { x.fillStyle = '#111'; x.fillRect(0, 0, W, H); }
@@ -227,11 +253,13 @@ export class Renderer {
       return;
     }
     const j = i - n;
-    if (j < S.red) return void x.drawImage(this.red(Math.min(j, HIT - 1)), 0, 0);
-    if (j < HIT && S.power > 0) return this.stack(x, ...this.impact(j));
+    if (j < this.flashes()) return void x.drawImage(this.red(j), 0, 0);
+    const fade = S.tr === 'fade' ? Math.max(1, Math.round(S.fade * FPS)) : 0, from = Math.max(HIT, fade);
+    if (j < fade && this.last) { x.drawImage(this.last, 0, 0); x.globalAlpha = (j + 1) / (fade + 1); x.drawImage(this.final(), 0, 0); x.globalAlpha = 1; return; }
+    if (!fade && j < HIT && S.power > 0) return this.stack(x, ...this.impact(j));
     x.drawImage(this.final(), 0, 0); if (!S.showUI) return; if (!this.ui) this.buildUI();
     for (const [c, delay, dx, dy] of this.ui) {
-      const f = clamp((j - HIT - 3 - delay) / 6, 0, 1); if (!f) continue;
+      const f = clamp((j - from - 3 - delay) / 6, 0, 1); if (!f) continue;
       x.globalAlpha = Math.min(1, f * 1.7); x.drawImage(c, u(dx * (1 - f) ** 3), u(dy * (1 - f) ** 3)); x.globalAlpha = 1;
     }
   }

@@ -16,6 +16,7 @@ button[aria-pressed=true],button[aria-selected=true]{background:var(--ink);color
 button:disabled{opacity:.4;cursor:default}.main{background:var(--red);border-color:var(--red);color:#fff}
 :focus-visible{outline:3px solid var(--on);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#tabs{display:flex}#tabs button{flex:1 1 auto;padding-inline:4px;white-space:nowrap}
 </style></head><body>
 <style>
 header{background:var(--red);color:#fff;padding:10px max(16px,calc((100% - 1240px)/2));display:flex;gap:12px;align-items:center;justify-content:space-between}
@@ -71,7 +72,7 @@ ol button{padding:4px 10px}ol .nm{border:0;background:none;text-align:left;justi
   <p class="note">選んだところの最後の絵が、結果画面になります。</p>
   <details id="d-split"><summary>分けてつなぐ・速さを変える</summary><div id="c-split"></div><div class="row"><button id="e-split">この位置で分ける</button></div><ol id="clips"></ol><div id="c-clip"></div></details></div></section>
 
-<section id="t-text" hidden><div id="c-text"></div>
+<section id="t-text" hidden><div id="c-text"></div><div id="c-title"></div>
   <h3>勝者</h3><div class="row" id="winner"><button data-v="left">左</button><button data-v="right">右</button></div>
   <div id="c-score"></div><div id="src-i"></div>
   <details><summary>アイコンの位置を直す</summary><h3>左</h3><div id="c-left"></div><h3>右</h3><div id="c-right"></div></details></section>
@@ -84,10 +85,15 @@ ol button{padding:4px 10px}ol .nm{border:0;background:none;text-align:left;justi
     <div id="c-layer"></div><div class="row"><button id="l-fh">左右反転</button><button id="l-fv">上下反転</button><button id="l-dup">複製</button><button id="l-del">削除</button></div></div>
     <div class="row"><button id="l-add">墨を重ねる</button></div></details></section>
 
+<section id="t-cut" hidden><h2>最後の画面への切り替え方</h2><p class="note">押すと、上の画面で切り替わりを再生します。</p>
+  <div class="row" id="tr"><button data-v="red">赤黒</button><button data-v="mono">白黒</button><button data-v="both">赤黒と白黒</button><button data-v="noise">ノイズ</button><button data-v="fade">フェード</button></div>
+  <label class="c"><input type="checkbox" id="noise">ノイズを重ねる</label><div id="c-noise"></div><div id="c-fade"></div>
+  <details id="d-hit"><summary>細かく調整する</summary><p class="note">上の画面を押すと、寄りと揺れの中心を決められます。</p><div id="c-hit"></div>
+  <label class="c"><input type="checkbox" id="glow">赤黒・白黒の画面で目の光を残す</label></details></section>
+
 <section id="t-more" hidden><h2>音</h2><div id="snds"></div><p class="note" style="margin-top:12px">BGMは自分の曲にも替えられます。</p>
   <details><summary>音量を変える</summary><div id="c-snd"></div></details>
-  <details id="d-hit"><summary>切り替えの衝撃を変える</summary><p class="note">上の画面を押すと、寄りと揺れの中心を決められます。</p><div id="c-hit"></div>
-  <label class="c"><input type="checkbox" id="glow">赤黒の画面で目の光を残す</label><label class="c"><input type="checkbox" id="showUI">結果画面のメニューとスコアを出す</label></details>
+  <label class="c"><input type="checkbox" id="showUI">結果画面のメニューとスコアを出す</label>
   <details><summary>最後の絵を画像で保存する</summary><div class="row"><button id="s-frame">最後の絵（PNG）</button></div></details>
   <details><summary>動画の端の黒い線を削る</summary><div id="c-trim"></div></details>
   <div class="row" style="margin-top:22px"><button id="reset">最初の状態に戻す</button></div>
