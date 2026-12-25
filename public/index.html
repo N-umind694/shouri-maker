@@ -19,6 +19,9 @@ button:disabled{opacity:.4;cursor:default}.main{background:var(--red);border-col
 #tabs{display:flex}#tabs button{flex:1 1 auto;padding-inline:4px;white-space:nowrap}
 dialog{border:1px solid var(--ink);background:var(--bg);color:var(--ink);padding:20px 16px 8px;width:min(420px,calc(100% - 32px))}dialog::backdrop{background:rgba(20,16,17,.6)}dialog h2{margin-top:0}dialog button{flex:1 1 100%;justify-content:center}
 #v-bgm:not([hidden]),#v-voice:not([hidden]),#v-se:not([hidden]),#mo-v:not([hidden]){border-bottom:1px solid var(--line);padding:4px 0}
+.seg{display:flex;margin:0 0 16px;border-bottom:1px solid var(--line)}#usebox .seg{margin-top:14px}.seg button{flex:1 1 auto;border:0;border-bottom:3px solid transparent;padding:8px 4px;font-size:14px;white-space:nowrap;color:var(--sub)}.seg button[aria-pressed=true]{background:none;color:var(--ink);border-bottom-color:var(--red)}
+#flow{display:flex;margin:8px 0 12px;font-weight:700;font-size:14px;min-height:54px}#flow>span{display:flex;align-items:center;gap:8px;padding:6px 8px;min-width:0}#fl-v{background:var(--red);color:#fff;flex:1 1 0}#fl-r{border:1px solid var(--ink);border-left:0}#fl-r canvas{width:72px;height:auto;flex:none}
+label.r:has(input:disabled){opacity:.35}
 </style></head><body>
 <style>
 header{background:var(--red);color:#fff;padding:10px max(16px,calc((100% - 1240px)/2));display:flex;gap:12px;align-items:center;justify-content:space-between}
@@ -68,18 +71,16 @@ ol button{padding:4px 10px}ol .nm{border:0;background:none;text-align:left;justi
 #inks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}#inks button,#inks .file{padding:0;height:auto;aspect-ratio:16/9;min-height:0;border:1px solid var(--line);background:#fff;color:#2b2728;font-weight:700;font-size:14px}#inks canvas{width:100%;display:block}#inks button[aria-pressed=true]{outline:4px solid var(--red);outline-offset:-2px;background:#fff}
 </style>
 <section id="t-edit"><div id="src-v"></div>
-  <div id="usebox" hidden><h2 style="margin-top:18px">使うところを選ぶ</h2><p class="note" id="how"></p>
+  <div id="usebox" hidden><div class="seg" data-seg="edit"><button data-p="use">使うところ</button><button data-p="frame">画角</button><button data-p="split">分ける・速さ</button></div>
   <canvas id="strip" role="slider" tabindex="0" aria-label="使うところ"></canvas>
-  <p id="use"></p><div id="c-len"></div>
-  <p class="note">選んだところの最後の絵が、結果画面になります。</p>
-  <h2>映す大きさと位置</h2><p class="note">上の画面を1本指で動かすと位置、2本指で広げると大きさが変わります。</p>
-  <div class="row"><button id="f-full">画面いっぱい</button><button id="f-all">全体を入れる</button></div><div id="c-frame"></div>
-  <details id="d-split"><summary>分けてつなぐ・速さを変える</summary><div id="c-split"></div><div class="row"><button id="e-split">この位置で分ける</button></div><ol id="clips"></ol><div id="c-clip"></div></details></div></section>
+  <div data-panel="edit:use"><div id="flow"><span id="fl-v"></span><span id="fl-r"><canvas width="160" height="90"></canvas><b></b></span></div><div id="c-len"></div></div>
+  <div data-panel="edit:frame"><div class="row"><button id="f-full">画面いっぱい</button><button id="f-all">全体を入れる</button></div><div id="c-frame"></div></div>
+  <div data-panel="edit:split"><div id="c-split"></div><div class="row"><button id="e-split">この位置で分ける</button></div><ol id="clips"></ol><div id="c-clip"></div></div></div></section>
 
-<section id="t-text" hidden><div id="c-text"></div><div id="c-title"></div>
-  <h3>勝者</h3><div class="row" id="winner"><button data-v="left">左</button><button data-v="right">右</button></div>
-  <div id="c-score"></div><div id="src-i"></div>
-  <details><summary>アイコンの位置を直す</summary><h3>左</h3><div id="c-left"></div><h3>右</h3><div id="c-right"></div></details></section>
+<section id="t-text" hidden><div class="seg" data-seg="text"><button data-p="name">名前・セリフ</button><button data-p="win">勝敗</button><button data-p="icon">アイコン</button></div>
+  <div data-panel="text:name"><div id="c-text"></div><div id="c-title"></div></div>
+  <div data-panel="text:win"><h3 style="margin-top:0">勝者</h3><div class="row" id="winner"><button data-v="left">左</button><button data-v="right">右</button></div><div id="c-score"></div></div>
+  <div data-panel="text:icon"><div id="src-i"></div><details><summary>アイコンの位置を直す</summary><h3>左</h3><div id="c-left"></div><h3>右</h3><div id="c-right"></div></details></div></section>
 
 <section id="t-layer" hidden>
   <h2>墨を選ぶ</h2><div id="inks"></div>
