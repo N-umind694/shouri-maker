@@ -215,8 +215,8 @@ export class Renderer {
     const bar = panel(269, 383, 636, 456); { const x = ctxOf(bar); for (const y of [383, 456]) line(x, 276, y, 631, y, '#baabb5'); x.beginPath(); rect(x, 311, 384, 592, 427); x.fillStyle = '#231b22'; x.fill();
       for (const [X, key, tx] of [[338, 'left', 405], [518, 'right', 501]]) {
         const won = key === S.winner, w = Math.round(u(51)), h = Math.round(u(41)), im = this.A[key];
-        x.fillStyle = '#4a4446'; x.fillRect(u(X), u(385), w, h);
-        if (im) { const c = cover(im, w, h, S[key]); if (!won) { const y = ctxOf(c, true), d = y.getImageData(0, 0, w, h); for (let i = 0; i < d.data.length; i += 4) { const g = (.299 * d.data[i] + .587 * d.data[i + 1] + .114 * d.data[i + 2]) / 255; [7 + 172 * g, 7 + 168 * g, 10 + 157 * g].forEach((v, k) => d.data[i + k] = v); d.data[i + 3] = 255; } y.putImageData(d, 0, 0); } x.drawImage(c, u(X), u(385)); }
+        if (!im) { x.fillStyle = '#4a4446'; x.fillRect(u(X), u(385), w, h); }   // 透過素材の透明な所は、下の帯がそのまま見える
+        if (im) { const c = cover(im, w, h, S[key]); if (!won) { const y = ctxOf(c, true), d = y.getImageData(0, 0, w, h); for (let i = 0; i < d.data.length; i += 4) { const g = (.299 * d.data[i] + .587 * d.data[i + 1] + .114 * d.data[i + 2]) / 255; [7 + 172 * g, 7 + 168 * g, 10 + 157 * g].forEach((v, k) => d.data[i + k] = v); } y.putImageData(d, 0, 0); } x.drawImage(c, u(X), u(385)); }
         txt(x, tx, 405, won ? 'WIN' : 'LOSE', 19, { mid: 1, limit: 31, color: won ? '#ffe4ee' : '#999497' });
       }
       poly(x, [[316, 401], [330, 401], [337, 411], [323, 411]], '#6f188e'); txt(x, 326, 405, '1', 9, { mid: 1 }); txt(x, 454, 405, `${S.sl} - ${S.sr}`, 19, { mid: 1, limit: 52 });

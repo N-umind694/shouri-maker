@@ -78,7 +78,7 @@ ol button{padding:4px 10px}ol .nm{border:0;background:none;text-align:left;justi
 
 <section id="t-layer" hidden>
   <h2>キャラの切り抜き</h2><p id="auton" role="status"></p>
-  <div class="row"><button id="fix">おかしい所を直す</button><button id="auto" class="main" hidden>切り抜く</button></div>
+  <div class="row"><button id="fix">おかしい所を直す</button><button id="auto" class="main" hidden>切り抜く</button><button id="hand" hidden>手で切り抜く</button></div>
   <div id="fixp" hidden><p class="note">上の画面で、いらない所を押すと消えます。緑の所を押すと戻ります。なぞって直すこともできます。</p><div class="row"><button id="fixend" class="main">直し終わり</button><button id="mundo" disabled>1つ戻す</button></div></div>
   <h2>墨を選ぶ</h2><div id="inks"></div>
   <h2>墨の置き方</h2><div class="row"><button data-p="split">前と後ろに分ける</button><button data-p="back">後ろだけ</button><button data-p="front">前だけ</button></div>
@@ -95,10 +95,10 @@ ol button{padding:4px 10px}ol .nm{border:0;background:none;text-align:left;justi
   <label class="c"><input type="checkbox" id="glow">赤黒の画面で目の光を残す</label><label class="c"><input type="checkbox" id="showUI">結果画面のメニューとスコアを出す</label></details>
   <details><summary>キャラや最後の絵を画像で保存する</summary><div class="row"><button id="s-char">キャラだけ（透過PNG）</button><button id="s-frame">最後の絵（PNG）</button><label class="file">自分で切り抜いたPNGを使う<input type="file" id="f-mask" accept="image/png,image/webp"></label></div></details>
   <details><summary>動画の端の黒い線を削る</summary><div id="c-trim"></div></details>
-  <div class="row" style="margin-top:22px"><button id="reset">最初の状態に戻す</button></div></section>
+  <div class="row" style="margin-top:22px"><button id="reset">最初の状態に戻す</button></div>
+  <p style="margin:28px 0 0;font-size:13px;text-align:right"><a href="./LICENSES.txt" style="color:var(--sub);text-decoration:none">ライセンス</a></p></section>
 
 <section id="out" hidden><h2>完成した動画</h2><video id="res" controls playsinline style="width:100%;background:#222"></video><p class="note" id="info"></p><div class="row"><button id="save" class="main">MP4を保存</button></div></section>
 </main></div>
-<footer style="max-width:1272px;margin:auto;padding:0 16px 32px;font-size:14px"><a href="./LICENSES.txt" style="color:var(--sub)">使用しているソフトウェアのライセンス</a></footer>
 <script type="module" src="./app.js"></script>
 </body></html>
