@@ -55,9 +55,13 @@ for (const [box, list] of Object.entries(Rs)) for (const r of list) {
   r.show = () => { const t = r.get(); if (!t) return; r.el.value = t[r.k]; r.o.textContent = +(+t[r.k]).toFixed(2) + r.unit; };
   r.el.oninput = () => { const t = r.get(); if (!t) return; t[r.k] = +r.el.value; r.show(); if (r.what === 'motion' || r.what === 'dur') { reload(); if (r.k === 'sp') clipList(); } else if (r.what === 'len') setLen(len.v); else if (r.what === 'at') showCut(); else changed(r.what); };
 }
-for (const [k, n, m] of [['name', '1行目（勝者の名前）', 60], ['call', '2行目', 20], ['l1', 'セリフ1行目', 40], ['l2', 'セリフ2行目', 40]]) {
+// 冒頭の大きい文字は A〜Z の大文字だけ用意している。小文字と全角は直し、それ以外は入れない
+const caps = t => t.normalize('NFKC').toUpperCase().replace(/[^A-Z ]/g, '');
+for (const [k, n, m] of [['name', '1行目（勝者の名前、英字のみ）', 60], ['call', '2行目（英字のみ）', 20], ['l1', 'セリフ1行目', 40], ['l2', 'セリフ2行目', 40]]) {
   const l = document.createElement('label'); l.className = 't'; l.textContent = n; const i = document.createElement('input'); i.id = 'i-' + k; i.maxLength = m; i.placeholder = { name: 'CHARACTER NAME', l1: 'セリフを入力' }[k] || ''; l.append(i); $('c-text').append(l);
-  i.oninput = () => { S[k] = i.value; fonts().then(() => changed('ui')); changed('ui'); if (k === 'name' || k === 'call') { if (pos > S.titleEnd * FPS - 8) seek(20); } else seek(R.total() - 1); };
+  const big = k === 'name' || k === 'call', fix = () => { const v = caps(i.value); if (v === i.value) return; const p = caps(i.value.slice(0, i.selectionStart)).length; i.value = v; i.setSelectionRange(p, p); };
+  if (big) { i.autocapitalize = 'characters'; i.style.textTransform = 'uppercase'; i.addEventListener('compositionend', () => { fix(); i.oninput(); }); i.onblur = fix; }
+  i.oninput = e => { if (big && !e?.isComposing) fix(); S[k] = big ? caps(i.value) : i.value; fonts().then(() => changed('ui')); changed('ui'); if (k === 'name' || k === 'call') { if (pos > S.titleEnd * FPS - 8) seek(20); } else seek(R.total() - 1); };
 }
 const choice = (box, k, what) => all(`#${box} button[data-v]`).forEach(b => b.onclick = () => { S[k] = b.dataset.v; sync(); changed(what); });
 choice('winner', 'winner', 'ui');
@@ -321,7 +325,7 @@ function tidy() {                                                // 切り抜き
 }
 async function boot(reset) {
   work('読み込み中'); say(''); try {
-    const old = reset ? null : await idb('get', 'now'); if (old?.S?.layers && old.B?.ink1 && old.B.motion?.name !== '見本の動画') { S = R.S = { ...START(), ...old.S }; B = old.B; tidy(); for (const k of ['left', 'right']) if (/^見本/.test(B[k]?.name)) delete B[k]; for (const [k, v] of [['name', 'MASTER OF DARK MECHA INMU FRIED RICE'], ['l1', 'ゴミ処理イキだ……'], ['l2', 'そのガラクタを…']]) if (S[k] === v) S[k] = ''; last = JSON.stringify(S); } else await sample();
+    const old = reset ? null : await idb('get', 'now'); if (old?.S?.layers && old.B?.ink1 && old.B.motion?.name !== '見本の動画') { S = R.S = { ...START(), ...old.S }; B = old.B; tidy(); S.name = caps(S.name); S.call = caps(S.call); for (const k of ['left', 'right']) if (/^見本/.test(B[k]?.name)) delete B[k]; for (const [k, v] of [['name', 'MASTER OF DARK MECHA INMU FRIED RICE'], ['l1', 'ゴミ処理イキだ……'], ['l2', 'そのガラクタを…']]) if (S[k] === v) S[k] = ''; last = JSON.stringify(S); } else await sample();
     for (const [k, v] of Object.entries(B)) { if (!v) continue; if (v.ink) await addInk(k, v.blob, v.name); else if (k === 'left' || k === 'right') A[k] = await img(v.blob); else if (k === 'bgm' || k === 'voice' || k === 'se') A[k] = await decodeAudio(v.blob).catch(() => null); }
     await fonts(); R.n = 0; if (B.motion) await loadMotion(); else blank(); sync(); srcView = false; pos = 0; draw();
   } catch (e) { console.error(e); if (!reset) return boot(true); say(e.message); }
