@@ -244,18 +244,24 @@ export class Renderer {
     x.imageSmoothingEnabled = true; x.globalAlpha = .28 * a; x.fillStyle = '#000'; for (let Y = 0; Y < H; Y += 6) x.fillRect(0, Y, W, 2); x.globalAlpha = 1;
   }
   drawFrame(x, i, motion) { this.scene(x, i, motion); const k = i - this.hit(), a = this.noiseAt(k); if (a > 0) this.glitch(x, k, a); }
+  // VictoryKit と同じフェード。動画を動かしたまま、左下から右上へ最後の絵を重ねる
+  wipe(x, f) {
+    const w = 160, h = 90, [m, t] = this.wp ||= [canvas(w, h), canvas()], y = ctxOf(m), z = ctxOf(t), d = y.createImageData(w, h);
+    for (let Y = 0, k = 3; Y < h; Y++) for (let X = 0; X < w; X++, k += 4) { const a = clamp(1.55 * f - .55 * (.65 * X / w + .35 * (1 - Y / h)), 0, 1); d.data[k] = 255 * a * a * (3 - 2 * a); }
+    y.putImageData(d, 0, 0); z.globalCompositeOperation = 'copy'; z.drawImage(this.final(), 0, 0); z.globalCompositeOperation = 'destination-in'; z.imageSmoothingQuality = 'high'; z.drawImage(m, 0, 0, W, H); x.drawImage(t, 0, 0);
+  }
   scene(x, i, motion) {
     const n = this.hit(), S = this.S; x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1;
     if (i < n) {
       if (motion) x.drawImage(motion, 0, 0, W, H); else { x.fillStyle = '#111'; x.fillRect(0, 0, W, H); }
       const t = i / FPS, f = Math.min(1, Math.max(0, (t - .08) / .15), Math.max(0, (S.titleEnd - t) / .16));
       if (f > 0) { this.win ||= banner(S.name.trim() || 'CHARACTER NAME', S.call); x.globalAlpha = f; x.drawImage(this.win, 0, u(15 * (1 - f))); x.globalAlpha = 1; }
+      const F = S.tr === 'fade' ? Math.min(n, Math.round(S.fadeLen * FPS)) : 0; if (F && i >= n - F && this.base) this.wipe(x, (i - n + F) / F);
       return;
     }
     const j = i - n;
     if (j < this.flashes()) return void x.drawImage(this.red(j), 0, 0);
-    const fade = S.tr === 'fade' ? Math.max(1, Math.round(S.fade * FPS)) : 0, from = Math.max(HIT, fade);
-    if (j < fade && this.last) { x.drawImage(this.last, 0, 0); x.globalAlpha = (j + 1) / (fade + 1); x.drawImage(this.final(), 0, 0); x.globalAlpha = 1; return; }
+    const fade = S.tr === 'fade', from = fade ? -3 : HIT;
     if (!fade && j < HIT && S.power > 0) return this.stack(x, ...this.impact(j));
     x.drawImage(this.final(), 0, 0); if (!S.showUI) return; if (!this.ui) this.buildUI();
     for (const [c, delay, dx, dy] of this.ui) {

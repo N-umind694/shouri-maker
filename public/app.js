@@ -5,7 +5,7 @@ const view = $('view'), vx = view.getContext('2d'), R = new Renderer();
 const layer = (src, range, o = {}) => ({ id: Math.random().toString(36).slice(2, 8), type: 'ink', src, range, on: true, x: 0, y: 0, s: 100, r: 0, o: 100, fh: false, fv: false, ...o });
 const START = () => ({
   name: '', call: 'WIN', l1: '', l2: '', winner: 'left', sl: 1, sr: 0, pct: 100, dur: 8, titleEnd: 2.07,
-  left: { z: 1, x: 50, y: 50 }, right: { z: 1, x: 50, y: 50 }, trimL: 0, trimR: 0, clips: null, tr: 'red', noise: false, noiseLen: .4, fade: .4, red: 2, power: 100, shake: 100, hx: 50, hy: 50, glow: true, showUI: true, grow: 0,
+  left: { z: 1, x: 50, y: 50 }, right: { z: 1, x: 50, y: 50 }, trimL: 0, trimR: 0, clips: null, tr: 'red', noise: false, noiseLen: .4, fadeLen: .6, red: 2, power: 100, shake: 100, hx: 50, hy: 50, glow: true, showUI: true, grow: 0,
   layers: [layer('ink3', 'all')], volB: 100, volV: 100, volE: 100, voiceAt: 0
 });
 let S = START(), A = { inks: {} }, B = {}, sel, tab = 't-edit', frames = [], pos = 239, playing = null, hist = [], busy = false, out = null, loadId = 0;
@@ -38,7 +38,7 @@ const Rs = {
   'c-trim': [range('trimL', '左', 0, 60, 1, 'px', 'motion'), range('trimR', '右', 0, 60, 1, 'px', 'motion')],
   'c-score': [range('sl', '左のスコア', 0, 9, 1, '', 'ui'), range('sr', '右のスコア', 0, 9, 1, '', 'ui'), range('pct', '左の勝率', 0, 100, 1, '%', 'ui')],
   'c-layer': [range('x', '横位置', -100, 100, 1, '%', 'pic', cur), range('y', '縦位置', -100, 100, 1, '%', 'pic', cur), range('s', '大きさ', 20, 300, 1, '%', 'pic', cur), range('r', '回転', -180, 180, 1, '°', 'pic', cur), range('o', '濃さ', 0, 100, 1, '%', 'pic', cur)],
-  'c-fade': [range('fade', 'フェードの長さ', .1, 1.5, .1, '秒', 'none')],
+  'c-fade': [range('fadeLen', 'フェードの長さ', .1, 1.5, .1, '秒', 'none')],
   'c-noise': [range('noiseLen', 'ノイズの長さ', .1, 1.5, .1, '秒', 'none')],
   'c-hit': [range('red', 'コマ数', 0, 5, 1, '', 'pic'), range('power', '寄りの強さ', 0, 160, 5, '%', 'pic'), range('shake', '揺れの強さ', 0, 200, 5, '%', 'pic')],
   'c-title': [range('titleEnd', '冒頭の文字', .5, 6, .1, '秒', 'none')],
@@ -191,7 +191,7 @@ $('seek').oninput = e => { stopPlay(); stopSrc(); srcView = false; seek(+e.targe
 const parts = () => [['bgm', S.volB, 0], ['voice', S.volV, S.voiceAt], ['se', S.volE, 0]].filter(p => A[p[0]] && p[1] > 0);
 function play1(c, dest, from, at) { for (const [k, v, t] of parts()) { const s = c.createBufferSource(), g = c.createGain(); s.buffer = A[k]; g.gain.value = v / 100; s.connect(g).connect(dest); const o = from - t; if (o < A[k].duration) s.start(at + Math.max(0, -o), Math.max(0, o)); (play1.on ||= []).push(s); } }
 $('play').onclick = () => { stopSrc(); if (playing) return stopPlay(); if (pos >= R.total() - 1) pos = 0; run(R.total()); };
-function peek() { if (busy || $('play').disabled) return; stopPlay(); stopSrc(); pos = Math.max(0, R.hit() - 18); run(Math.min(R.total(), R.hit() + 66)); }   // 切り替わりの前後だけ再生
+function peek() { if (busy || $('play').disabled) return; stopPlay(); stopSrc(); pos = Math.max(0, R.hit() - 18 - (S.tr === 'fade' ? Math.round(S.fadeLen * FPS) : 0)); run(Math.min(R.total(), R.hit() + 66)); }   // 切り替わりの前後だけ再生
 function run(end) {
   srcView = false; const c = ac(); if (c.state !== 'running') c.resume().catch(() => {});
   for (let j = 0; j < R.flashes(); j++) R.red(j); R.final(); if (S.showUI && !R.ui) R.buildUI();       // 重い処理を先に済ませて、再生を止めない
