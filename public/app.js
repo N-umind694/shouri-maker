@@ -73,7 +73,7 @@ SRC.forEach(s => srcRow(s[0] === 'motion' ? 'src-v' : 'src-i', ...s)); SND.forEa
 async function put(k, blob, name, user) {
   const old = B[k]; B[k] = { blob, name };
   try {
-    if (k === 'motion') { if (user) { S.trimL = S.trimR = 0; S.clips = null; B.mask = null; masks.clear(); maskKey = null; R.setMask(null); mhist = []; needle = 0; fixing = false; } await loadMotion(); if (user) { show('t-edit'); say(''); playPart(); } }
+    if (k === 'motion') { if (user) { S.trimL = S.trimR = 0; S.clips = null; B.mask = null; masks.clear(); maskKey = null; R.setMask(null); mhist = []; needle = 0; fixing = false; cutNote = ''; engine(); } await loadMotion(); if (user) { show('t-edit'); say(''); playPart(); } }
     else if (k === 'left' || k === 'right') { A[k] = await img(blob); if (user) { S[k] = { z: 1, x: 50, y: 50 }; seek(R.total() - 1); } changed('icon'); }
     else A[k] = await decodeAudio(blob);
   } catch (e) { B[k] = old; if (k === 'motion' && !old) { delete B[k]; blank(); sync(); draw(); } throw e; }
@@ -119,7 +119,7 @@ async function loadMotion() {
     const key = [Math.round((ts[hit - 1] - m.first) * FPS), S.trimL, S.trimR].join(); let note = '';
     if (B.mask && R.mask && !B.mask.key) { B.mask.key = key; masks.set(key, R.mask); }
     if (key !== maskKey || (B.mask && B.mask.key !== key)) { const k = masks.get(key) || null; maskKey = key; if (R.mask !== k) { const had = R.mask; R.mask = k; mhist = []; $('mundo').disabled = true; saveMask(); if (had && !k) note = ''; } }
-    frames = fr; work(); cutState(); if (tab === 't-layer') autoCut(); $('seek').max = R.total() - 1; if (!vid || oldN === 0 || pos >= R.total()) pos = R.total() - 1; $('go').disabled = $('play').disabled = false; if (tab === 't-edit') clipList(); if (mode() === 'layer') sync(); seek(pos);
+    frames = fr; work(); cutState(); autoCut(); $('seek').max = R.total() - 1; if (!vid || oldN === 0 || pos >= R.total()) pos = R.total() - 1; $('go').disabled = $('play').disabled = false; if (tab === 't-edit') clipList(); if (mode() === 'layer') sync(); seek(pos);
   } catch (e) { if (id === loadId) { work(); say(e.message); if (frames.length) $('go').disabled = $('play').disabled = false; } throw e; }
 }
 let maskKey;
@@ -230,14 +230,41 @@ $('fix').onclick = () => { fixing = true; stopPlay(); sync(); draw(); }; $('fixe
 // ---- 自動切り抜き ----
 const flag = v => { try { return v === undefined ? localStorage.getItem('cutting') : v ? localStorage.setItem('cutting', '1') : localStorage.removeItem('cutting'); } catch { return null; } };
 function cutState(t) {
-  const ok = !!R.mask && !!B.motion; $('auto').hidden = ok || !B.motion || cutting; $('auto').textContent = cutNote ? 'もう一度試す' : '切り抜く'; $('hand').hidden = $('auto').hidden || !cutNote; $('fix').hidden = !ok || fixing; $('fixp').hidden = !fixing;
-  if (!cutting) $('auton').textContent = t || (ok ? 'できています。' : B.motion ? cutNote || 'これから自動で切り抜きます。' : '動画を選ぶと、自動で切り抜きます。');
+  const ok = !!R.mask && !!B.motion; $('auto').hidden = ok || !B.motion || !!cutJob; $('auto').textContent = cutNote ? 'もう一度試す' : '切り抜く'; $('hand').hidden = $('auto').hidden || !cutNote; $('fix').hidden = !ok || fixing; $('fixp').hidden = !fixing;
+  if (!cutJob) $('auton').textContent = t || (ok ? 'できています。' : B.motion ? cutNote || 'これから自動で切り抜きます。' : '動画を選ぶと、自動で切り抜きます。');
 }
-let cutting = false, cutNote = '';
-const needCut = () => B.motion && R.base && !R.mask && !cutting && !busy && !$('go').disabled;
-function autoCut() { if (!needCut() || cutNote) return; if (flag()) { cutNote = '前回、切り抜きの途中で止まりました。「もう一度試す」か「手で切り抜く」を選んでください。'; return cutState(); } cut(); }
+let cutNote = '';
+const needCut = () => B.motion && R.base && !R.mask && !cutJob && !$('go').disabled;
+// 動画を選んだ直後から裏で準備し、使う所が決まったら先に切り抜いておく
+const LEVELS = [[8192, 4], [6144, 1]]; let eng = null, level = 0, cutT0, cutJob = null;
+function engine() { if (!eng) { const [pages, threads] = LEVELS[level]; eng = { w: new Worker(new URL('./seg.js', import.meta.url), { type: 'module' }) }; eng.w.postMessage({ warm: true, pages, threads }); } return eng.w; }
+function engineOff() { eng?.w.terminate(); eng = null; }
+addEventListener('pagehide', () => flag(0));
+function autoCut(wait = 500) { clearTimeout(cutT0); cutT0 = setTimeout(() => { if (!needCut() || cutNote) return; if (flag()) { cutNote = '前回、切り抜きの途中で止まりました。「もう一度試す」か「手で切り抜く」を選んでください。'; return cutState(); } cut(); }, wait); }
 $('hand').onclick = () => { const m = canvas(), x = m.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); cutNote = ''; mhist = []; fixing = true; stopPlay(); setMask(m); sync(); draw(); };
-$('auto').onclick = () => { cutNote = ''; cut(); };
+$('auto').onclick = () => { cutNote = ''; level = 0; engineOff(); cut(); };
+function infer(size) {
+  const c = canvas(size, size), x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(R.last, 0, 0, size, size);
+  return new Promise((ok, no) => {
+    const w = engine(); w.onerror = e => no(new Error(e.message || '起動できません'));
+    w.onmessage = ({ data: d }) => { if (d.progress) $('auton').textContent = `準備しています ${Math.round(d.progress * 100)}%（最初の1回だけ）`; if (d.running) $('auton').textContent = '切り抜いています'; if (d.error) no(new Error(d.error)); if (d.mask) ok({ ...d, c, x }); };
+    w.postMessage({ data: x.getImageData(0, 0, size, size).data, size });
+  });
+}
+function cut() { return cutJob ||= needCut() ? cutRun().finally(() => { cutJob = null; cutState(); if (tab === 't-layer') sync(); draw(); if (R.base && !R.mask && !cutNote) autoCut(0); }) : null; }
+async function cutRun() {
+  cutNote = ''; flag(1); $('auton').textContent = '準備しています'; const key = maskKey, src = B.motion; let err;
+  await null; cutState();
+  for (; ;) {                                                    // だめなら、より軽い設定で自動的にやり直す
+    err = null; try {
+      let r = await infer(384); if (r.area < .01) r = await infer(512); if (r.area < .01) throw new Error('キャラが見つかりません');
+      if (key === maskKey && src === B.motion) { const N = r.c.width; plug(r.mask, N); r.x.putImageData(new ImageData(r.mask, N, N), 0, 0); const m = canvas(), y = m.getContext('2d'); y.imageSmoothingQuality = 'high'; y.drawImage(r.c, 0, 0, W, H); S.layers.find(l => l.type === 'char').on = true; mhist = []; $('mundo').disabled = true; setMask(m); }
+      break;
+    } catch (e) { console.warn(level, e); err = e; }
+    if (/見つかりません/.test(err.message)) break; engineOff(); if (err.message === 'NET' || level >= LEVELS.length - 1) break; level++;
+  }
+  flag(0); if (err && src === B.motion) cutNote = err.message === 'NET' ? '通信が切れて、準備が終わりませんでした。電波の良い所で「もう一度試す」を押してください。' : `自動では切り抜けませんでした。「手で切り抜く」を押すと、背景を押して消せます。（理由: ${err.message.slice(0, 80)}）`;
+}
 function plug(d, n) {                                            // キャラの内側に開いた小さな穴を埋める
   const seen = new Uint8Array(n * n), hole = i => d[i * 4 + 3] < 90;
   for (let i = 0; i < n * n; i++) {
@@ -245,24 +272,6 @@ function plug(d, n) {                                            // キャラの
     for (let k = 0; k < r.length; k++) { const j = r[k], a = j % n; if (!a || a === n - 1 || j < n || j >= n * n - n) { out = true; } for (const q of [a ? j - 1 : -1, a < n - 1 ? j + 1 : -1, j - n, j + n]) if (q >= 0 && q < n * n && !seen[q] && hole(q)) { seen[q] = 1; r.push(q); } }
     if (!out && r.length < n * n * .012) for (const j of r) { d[j * 4 + 3] = 255; for (const q of [j - 1, j + 1, j - n, j + n, j - 2, j + 2, j - 2 * n, j + 2 * n]) if (d[q * 4 + 3] !== undefined) d[q * 4 + 3] = Math.max(d[q * 4 + 3], 200); }
   }
-}
-async function cut() {                                           // 最後の絵からキャラを抜く。終わるまで待てるよう、結果を返す
-  if (!needCut()) return; cutting = busy = true; cutNote = ''; flag(1); $('go').disabled = $('play').disabled = true; $('auton').textContent = '準備しています'; cutState(); const key = maskKey; let err;
-  const phone = matchMedia('(pointer: coarse)').matches, tries = [...(phone ? [] : [[1024, 65536]]), [512, 8192], [512, 6144]];
-  for (const [size, pages] of tries) {                           // だめなら、より軽い設定で自動的にやり直す
-    err = null; let w; const c = canvas(size, size), x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(R.last, 0, 0, size, size);
-    try {
-      const data = await new Promise((ok, no) => {
-        w = new Worker(new URL('./seg.js', import.meta.url), { type: 'module' }); w.onerror = e => no(new Error(e.message || '起動できません'));
-        w.onmessage = ({ data: d }) => { if (d.progress) { const p = Math.round(d.progress * 100); $('auton').textContent = `準備しています ${p}%（最初の1回だけ）`; work(`準備中 ${p}%`); } if (d.running) { $('auton').textContent = '切り抜いています。少しお待ちください'; work('切り抜き中'); } if (d.error) no(new Error(d.error)); if (d.mask) ok(d.mask); };
-        w.postMessage({ data: x.getImageData(0, 0, size, size).data, size, pages });
-      });
-      if (key === maskKey) { plug(data, size); x.putImageData(new ImageData(data, size, size), 0, 0); const m = canvas(), y = m.getContext('2d'); y.imageSmoothingQuality = 'high'; y.drawImage(c, 0, 0, W, H); S.layers.find(l => l.type === 'char').on = true; mhist = []; $('mundo').disabled = true; setMask(m); }
-    } catch (e) { console.warn(size, pages, e); err = e; }
-    w?.terminate(); if (!err || err.message === 'NET') break;    // 使い終わったらメモリを返す
-  }
-  if (err) cutNote = err.message === 'NET' ? '通信が切れて、準備が終わりませんでした。電波の良い所で「もう一度試す」を押してください。' : `自動では切り抜けませんでした。「手で切り抜く」を押すと、背景を押して消せます。（理由: ${err.message.slice(0, 80)}）`;
-  cutting = busy = false; flag(0); $('go').disabled = $('play').disabled = false; work(); cutState(); sync(); draw(); if (key !== maskKey && !err) autoCut();
 }
 $('f-mask').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const c = cover(await img(f)), d = c.getContext('2d').getImageData(0, 0, W, H).data; let t = 0; for (let i = 3; i < d.length; i += 400) if (d[i] < 128) t++; if (!t) throw new Error('透明な部分がない画像です。背景が透明なPNGを選んでください'); if (R.mask) { mhist.push(copyMask()); $('mundo').disabled = false; } setMask(c); cutState(); say(''); } catch (err) { say(err.message); } };
 
@@ -303,7 +312,7 @@ $('l-add').onclick = () => { S.place = null; const l = layer(Object.keys(A.inks)
 // ---- 画面の同期 ----
 const TABS = [['t-edit', '動画'], ['t-text', '文字'], ['t-layer', '墨'], ['t-more', 'その他']];
 $('tabs').innerHTML = TABS.map(t => `<button role="tab" id="b-${t[0]}" aria-controls="${t[0]}">${t[1]}</button>`).join('');
-function show(t) { if (tab !== t && !busy && !$('go').disabled) say(''); stopSrc(); tab = t; srcView = true; fixing = false; if (t === 't-layer' || t === 't-text') toEnd(); sync(); draw(); if (t === 't-layer') autoCut(); }
+function show(t) { if (tab !== t && !busy && !$('go').disabled) say(''); stopSrc(); tab = t; srcView = true; fixing = false; if (t === 't-layer' || t === 't-text') toEnd(); sync(); draw(); if (t === 't-layer') autoCut(0); }
 TABS.forEach(t => $('b-' + t[0]).onclick = () => show(t[0]));
 function sync() {
   if (!cur()) sel = S.layers.find(l => l.type === 'ink')?.id;
@@ -355,8 +364,8 @@ async function render(onP) {
   await o.finalize(); return { blob: new Blob([o.target.buffer], { type: 'video/mp4' }), note: [`${W}×${H}・${FPS}fps・${dur}秒`, vc === 'avc' ? 'H.264' : vc, note].filter(Boolean).join('、') };
 }
 $('go').onclick = async () => {
-  if (busy) return; if (needCut() && !cutNote && !flag() && S.layers.findIndex(l => l.type === 'ink' && l.on) < S.layers.findIndex(l => l.type === 'char')) await cut();
-  busy = true; stopPlay(); $('go').disabled = $('play').disabled = true; const main = document.querySelector('main'); main.inert = true;
+  if (busy) return; if (!R.mask && !cutNote && S.layers.findIndex(l => l.type === 'ink' && l.on) < S.layers.findIndex(l => l.type === 'char')) { busy = true; $('go').disabled = true; work('切り抜き中'); if (!cutJob) $('go').disabled = false; const j = cutJob || (flag() ? null : cut()); $('go').disabled = true; await j; busy = false; }
+  if (R.mask) engineOff(); busy = true; stopPlay(); $('go').disabled = $('play').disabled = true; const main = document.querySelector('main'); main.inert = true;
   try { const r = await render(p => { work(`書き出し中 ${Math.round(p * 100)}%`); }); out = r.blob; const v = $('res'); if (v.src) URL.revokeObjectURL(v.src); v.src = URL.createObjectURL(out); $('info').textContent = `${r.note}、${(out.size / 1e6).toFixed(1)}MB`; $('out').hidden = false; say(''); main.inert = false; $('out').scrollIntoView({ block: 'end' }); }
   catch (e) { say('書き出せませんでした: ' + e.message); console.error(e); }
   main.inert = false; busy = false; work(); $('go').disabled = $('play').disabled = false; draw();

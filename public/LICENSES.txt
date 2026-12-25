@@ -9,7 +9,7 @@ https://github.com/microsoft/onnxruntime
 
 anime-segmentation (ISNet) by SkyTNT — Apache License 2.0
 https://github.com/SkyTNT/anime-segmentation
-変更点: 重みを8bitに量子化し、出力を1つに絞り、入力の大きさを変えられるようにし、3つのファイルに分割
+変更点: 重みを5bitに量子化し、出力を1つに絞り、入力の大きさを変えられるようにし、圧縮して2つのファイルに分割
 
 フォント: Barlow Condensed, Noto Sans JP — SIL Open Font License 1.1（Google Fontsから読み込み）
 
