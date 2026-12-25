@@ -6,7 +6,7 @@ const layer = (src, range, o = {}) => ({ id: Math.random().toString(36).slice(2,
 const START = () => ({
   name: '', call: 'WIN', l1: '', l2: '', winner: 'left', sl: 1, sr: 0, pct: 100, dur: 8, titleEnd: 2.07,
   left: { z: 1, x: 50, y: 50 }, right: { z: 1, x: 50, y: 50 }, trimL: 0, trimR: 0, clips: null, tr: 'red', noise: false, noiseLen: .4, fadeLen: .6, red: 2, power: 100, shake: 100, hx: 50, hy: 50, glow: true, showUI: true, grow: 0,
-  layers: [layer('ink3', 'all')], volB: 100, volV: 100, volE: 100, voiceAt: 0
+  layers: [layer('ink3', 'all')], fz: 100, fx: 50, fy: 50, mo: false, volM: 100, duck: true, volB: 100, volV: 100, volE: 100, voiceAt: 0
 });
 let S = START(), A = { inks: {} }, B = {}, sel, tab = 't-edit', frames = [], pos = 239, playing = null, hist = [], busy = false, out = null, loadId = 0;
 R.A = A; R.S = S;
@@ -24,10 +24,19 @@ let st; const store = () => { clearTimeout(st); st = setTimeout(() => idb('put',
 let last = JSON.stringify(S), ht;
 function changed(what = 'pic') {
   if (what === 'icon' || what === 'ui') { R.ui = null; R.win = null; } else if (what === 'pic') R.dirty();
-  clearTimeout(ht); if (!drag) ht = setTimeout(commit, 350); store(); draw();
+  clearTimeout(ht); if (!drag && !hold) ht = setTimeout(commit, 350); store(); draw();
 }
 function commit() { const j = JSON.stringify(S); if (j !== last) { hist.push(last); if (hist.length > 60) hist.shift(); last = j; $('undo').disabled = false; } }
-$('undo').onclick = async () => { commit(); if (!hist.length) return; const a = S; last = hist.pop(); S = R.S = JSON.parse(last); $('undo').disabled = !hist.length; R.dirty(); sync(); store(); if (['dur', 'trimL', 'trimR', 'clips'].some(k => JSON.stringify(a[k]) !== JSON.stringify(S[k]))) await loadMotion(); draw(); };
+$('undo').onclick = async () => { commit(); if (!hist.length) return; const a = S; last = hist.pop(); S = R.S = JSON.parse(last); $('undo').disabled = !hist.length; R.dirty(); sync(); store(); if (['dur', 'trimL', 'trimR', 'clips', 'fz', 'fx', 'fy'].some(k => JSON.stringify(a[k]) !== JSON.stringify(S[k]))) await loadMotion(); else if (a.mo !== S.mo) await loadSound(); draw(); };
+
+// ---- 素材を選ぶ欄 ----
+const SRC = [['motion', '勝利モーション動画', 'video/*'], ['left', '左のアイコン', 'image/*'], ['right', '右のアイコン', 'image/*']], SND = [['bgm', 'BGM'], ['voice', '声'], ['se', '効果音']];
+function srcRow(box, k, name, accept, del) {
+  const d = document.createElement('div'); d.className = 'src'; d.innerHTML = `<div><b>${name}</b><span id="n-${k}"></span></div><div class="row" style="margin:0"><label class="file">選ぶ<input type="file" id="f-${k}" accept="${accept}"></label>${del ? `<button id="d-${k}">外す</button>` : ''}</div>`; $(box).append(d); if (del) { const v = document.createElement('div'); v.id = 'v-' + k; $(box).append(v); }
+  $('f-' + k).onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { if (k === 'motion') await addMotion(f); else await put(k, f, f.name, true); } catch (err) { say(err.message); } };
+  if (del) $('d-' + k).onclick = () => { delete B[k]; delete A[k]; balance(); sync(); stopPlay(); store(); };
+}
+SRC.forEach(s => srcRow(s[0] === 'motion' ? 'src-v' : 'src-i', ...s)); SND.forEach(s => srcRow('snds', ...s, 'audio/*,video/mp4,video/quicktime,.m4a,.mp3,.wav', true));
 
 // ---- 設定項目 ----
 const range = (k, name, min, max, step, unit, what, get = () => S) => ({ k, name, min, max, step, unit, what, get });
@@ -42,7 +51,11 @@ const Rs = {
   'c-noise': [range('noiseLen', 'ノイズの長さ', .1, 1.5, .1, '秒', 'none')],
   'c-hit': [range('red', 'コマ数', 0, 5, 1, '', 'pic'), range('power', '寄りの強さ', 0, 160, 5, '%', 'pic'), range('shake', '揺れの強さ', 0, 200, 5, '%', 'pic')],
   'c-title': [range('titleEnd', '冒頭の文字', .5, 6, .1, '秒', 'none')],
-  'c-snd': [range('volB', 'BGMの音量', 0, 100, 5, '%', 'snd'), range('volV', '声の音量', 0, 200, 5, '%', 'snd'), range('voiceAt', '声の開始', 0, 15, .1, '秒', 'snd'), range('volE', '効果音の音量', 0, 200, 5, '%', 'snd')]
+  'c-frame': [range('fz', '大きさ', 100, 300, 1, '%', 'frame')],
+  'v-mo': [range('volM', '音量', 0, 200, 1, '%', 'snd')],
+  'v-bgm': [range('volB', '音量', 0, 100, 5, '%', 'snd')],
+  'v-voice': [range('volV', '音量', 0, 200, 5, '%', 'snd'), range('voiceAt', '流れ始める時間', 0, 15, .1, '秒', 'snd')],
+  'v-se': [range('volE', '音量', 0, 200, 5, '%', 'snd')]
 };
 for (const k of ['left', 'right']) Rs['c-' + k] = [range('z', '拡大', 1, 5, .02, '倍', 'icon', () => S[k]), range('x', '横', 0, 100, .5, '%', 'icon', () => S[k]), range('y', '縦', 0, 100, .5, '%', 'icon', () => S[k])];
 const cutAt = { at: .5 };
@@ -53,7 +66,7 @@ for (const [box, list] of Object.entries(Rs)) for (const r of list) {
   const l = document.createElement('label'); l.className = 'r'; l.innerHTML = `<span>${r.name}</span><input type="range" id="${box}-${r.k}" min="${r.min}" max="${r.max}" step="${r.step}"><output></output>`; $(box).append(l);
   r.el = l.children[1]; r.o = l.children[2];
   r.show = () => { const t = r.get(); if (!t) return; r.el.value = t[r.k]; r.o.textContent = +(+t[r.k]).toFixed(2) + r.unit; };
-  r.el.oninput = () => { const t = r.get(); if (!t) return; t[r.k] = +r.el.value; r.show(); if (r.what === 'motion' || r.what === 'dur') { reload(); if (r.k === 'sp') clipList(); } else if (r.what === 'len') setLen(len.v); else if (r.what === 'at') showCut(); else changed(r.what); };
+  r.el.oninput = () => { const t = r.get(); if (!t) return; t[r.k] = +r.el.value; r.show(); if (r.what === 'motion' || r.what === 'dur') { reload(); if (r.k === 'sp') clipList(); } else if (r.what === 'len') setLen(len.v); else if (r.what === 'at') showCut(); else if (r.what === 'frame') framed(); else if (r.what === 'snd') volume(r.k); else changed(r.what); };
 }
 // 冒頭の大きい文字は A〜Z の大文字だけ用意している。小文字と全角は直し、それ以外は入れない
 const caps = t => t.normalize('NFKC').toUpperCase().replace(/[^A-Z ]/g, '');
@@ -70,22 +83,26 @@ $('noise').onchange = e => { S.noise = e.target.checked; sync(); changed(); peek
 for (const k of ['glow', 'showUI']) $(k).onchange = e => { S[k] = e.target.checked; changed(); };
 
 // ---- 素材 ----
-const SRC = [['motion', '勝利モーション動画', 'video/*'], ['left', '左のアイコン', 'image/*'], ['right', '右のアイコン', 'image/*']], SND = [['bgm', 'BGM'], ['voice', '声'], ['se', '効果音']];
-function srcRow(box, k, name, accept, del) {
-  const d = document.createElement('div'); d.className = 'src'; d.innerHTML = `<div><b>${name}</b><span id="n-${k}"></span></div><div class="row" style="margin:0"><label class="file">選ぶ<input type="file" id="f-${k}" accept="${accept}"></label>${del ? `<button id="d-${k}">外す</button>` : ''}</div>`; $(box).append(d);
-  $('f-' + k).onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { await put(k, f, f.name, true); } catch (err) { say(err.message); } };
-  if (del) $('d-' + k).onclick = () => { delete B[k]; delete A[k]; sync(); stopPlay(); store(); };
-}
-SRC.forEach(s => srcRow(s[0] === 'motion' ? 'src-v' : 'src-i', ...s)); SND.forEach(s => srcRow('snds', ...s, 'audio/*,video/mp4,video/quicktime,.m4a,.mp3,.wav', true));
-async function put(k, blob, name, user) {
-  const old = B[k]; B[k] = { blob, name };
+async function put(k, blob, name, user, sound) {
+  const old = B[k], keep = JSON.stringify(S); B[k] = { blob, name };
   try {
-    if (k === 'motion') { if (user) { S.trimL = S.trimR = 0; S.clips = null; needle = 0; } await loadMotion(); if (user) { show('t-edit'); say(''); playPart(); } }
+    if (k === 'motion') { if (user) { Object.assign(S, { trimL: 0, trimR: 0, clips: null, fz: 100, fx: 50, fy: 50, mo: !!sound, duck: true }); needle = 0; } await loadMotion(); if (user) { show('t-edit'); say(sndErr); playPart(); } }
     else if (k === 'left' || k === 'right') { A[k] = await img(blob); if (user) { S[k] = { z: 1, x: 50, y: 50 }; seek(R.total() - 1); } changed('icon'); }
-    else A[k] = await decodeAudio(blob);
-  } catch (e) { B[k] = old; if (k === 'motion' && !old) { delete B[k]; blank(); sync(); draw(); } throw e; }
+    else { A[k] = await decodeAudio(blob); balance(); }
+  } catch (e) {
+    B[k] = old; if (k === 'motion') { if (user) S = R.S = JSON.parse(keep); if (old) await loadMotion().catch(() => { }); else { delete B[k]; blank(); draw(); } } sync(); throw e;
+  }
   sync(); store();
 }
+// 音のある動画だけ、音ありか音なしかを聞いてから入れる
+async function addMotion(f) {
+  say('');
+  const t = await new MB.Input({ source: new MB.BlobSource(f), formats: MB.ALL_FORMATS }).getPrimaryAudioTrack().catch(() => null);
+  let a = 'off'; if (t) { stopPlay(); stopSrc(); const d = $('ask'); if (d.open) d.close(''); d.returnValue = ''; d.showModal(); a = await new Promise(ok => { d.onclose = () => ok(d.returnValue); }); if (!a) return; }
+  if (a === 'on') { const c = ac(); if (c.state !== 'running') c.resume().catch(() => { }); }
+  await put('motion', f, f.name, true, a === 'on');
+}
+all('#ask button').forEach(b => b.onclick = () => $('ask').close(b.value));
 async function addInk(id, blob, name) { A.inks[id] = { img: await img(blob), name }; B[id] = { blob, name, ink: true }; R.forgetInk(id); }
 const addInks = async e => {
   let id; for (const f of [...e.target.files]) try { id = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); await addInk(id, f, f.name); } catch (err) { say(err.message); id = null; }
@@ -94,16 +111,66 @@ const addInks = async e => {
 let actx; const ac = () => actx ||= new (window.AudioContext || window.webkitAudioContext)();
 async function decodeAudio(blob) { try { return await new OfflineAudioContext(2, 1, 48000).decodeAudioData(await blob.arrayBuffer()); } catch { throw new Error('この音声は読み込めませんでした。m4a、mp3、wavを使ってください'); } }
 
+// ---- 元の動画の音：使う部分だけを、並び順と速さに合わせて1本にする ----
+let sndId = 0, sndErr = '', hasSnd = false, whole = null;
+async function wholeSound(t) {                                   // 音の分解機能がないブラウザ用。音だけを取り出して、ふつうの音声として読む
+  if (whole?.blob === B.motion.blob) return whole;
+  const codec = await t.getCodec(), o = new MB.Output({ format: codec === 'aac' || codec === 'mp3' ? new MB.Mp4OutputFormat({ fastStart: 'in-memory' }) : new MB.MkvOutputFormat(), target: new MB.BufferTarget() }), s = new MB.EncodedAudioPacketSource(codec), cfg = await t.getDecoderConfig(); o.addAudioTrack(s); await o.start();
+  let t0 = null; for await (const p of new MB.EncodedPacketSink(t).packets()) { t0 ??= p.timestamp; await s.add(p.clone({ timestamp: p.timestamp - t0 }), { decoderConfig: cfg }); } await o.finalize();
+  return whole = { blob: B.motion.blob, t0, buf: await new OfflineAudioContext(2, 1, 48000).decodeAudioData(o.target.buffer) };
+}
+async function cutSound(t, from, to) {                           // from〜to 秒の音
+  if (typeof AudioDecoder === 'undefined' || !await t.canDecode()) { const w = await wholeSound(t); return { buf: w.buf, at: from - w.t0 }; }
+  const got = []; for await (const b of new MB.AudioBufferSink(t).buffers(from, to)) got.push(b); if (!got.length) return null;
+  const sr = got[0].buffer.sampleRate, ch = Math.min(2, got[0].buffer.numberOfChannels), t0 = got[0].timestamp, e = got.at(-1), out = new AudioBuffer({ length: Math.ceil((e.timestamp + e.duration - t0) * sr) + 1, numberOfChannels: ch, sampleRate: sr });
+  for (const g of got) for (let c = 0; c < ch; c++) { const o = Math.max(0, Math.round((g.timestamp - t0) * sr)); if (o < out.length) out.copyToChannel(g.buffer.getChannelData(c).subarray(0, out.length - o), c, o); }
+  return { buf: out, at: from - t0 };
+}
+async function loadSound(m) {
+  const id = ++sndId; sndErr = ''; if (!B.motion) { delete A.mo; hasSnd = false; return; }
+  try {
+    const t = await new MB.Input({ source: new MB.BlobSource(B.motion.blob), formats: MB.ALL_FORMATS }).getPrimaryAudioTrack().catch(() => null); if (id !== sndId) return; hasSnd = !!t; if (!t || !S.mo) { delete A.mo; sync(); return; }
+    const first = (m || await openMotion()).first, end = R.hit() / FPS, c = new OfflineAudioContext(2, Math.max(1, Math.round(end * 48000)), 48000), cs = S.clips; let T = 0;
+    for (let i = 0; i < cs.length && T < end; i++) {
+      const k = cs[i], len = nf(k) / FPS, g = await cutSound(t, first + k.a, first + k.b); if (id !== sndId) return;
+      if (g) {
+        const s = c.createBufferSource(), v = c.createGain(), stop = Math.min(end, T + len), next = cs[i + 1], prev = cs[i - 1], join = (p, q) => p && q && p.b === q.a && p.sp === q.sp; s.buffer = g.buf; s.playbackRate.value = k.sp; s.connect(v).connect(c.destination);
+        if (!join(prev, k)) { v.gain.setValueAtTime(0, T); v.gain.linearRampToValueAtTime(1, T + .01); } if (!join(k, next) || stop === end) { v.gain.setValueAtTime(1, Math.max(T + .01, stop - .03)); v.gain.linearRampToValueAtTime(0, stop); }   // つなぎ目のプツッという音を防ぐ
+        s.start(T + Math.max(0, -g.at) / k.sp, Math.max(0, g.at)); s.stop(stop);
+      }
+      T += len;
+    }
+    const b = await c.startRendering(); if (id !== sndId) return; A.mo = b; balance();
+  } catch (e) { if (id !== sndId) return; console.warn(e); delete A.mo; S.mo = false; sndErr = 'この動画の音は読み込めなかったので、音なしで入れました。'; say(sndErr); }
+  sync();
+}
+function loud(b, sec) {                                          // 聞こえている部分の平均の大きさ
+  const n = Math.min(b.length, Math.round(sec * b.sampleRate)), w = Math.round(b.sampleRate / 10), v = []; for (let i = 0; i + w <= n; i += w) { let s = 0, k = 0; for (let c = 0; c < b.numberOfChannels; c++) { const d = b.getChannelData(c); for (let j = i; j < i + w; j += 4, k++) s += d[j] * d[j]; } v.push(s / k); }
+  const top = Math.max(0, ...v) * .05, a = v.filter(q => q > top); return a.length ? Math.sqrt(a.reduce((p, q) => p + q, 0) / a.length) : 0;
+}
+// BGMの半分の大きさを上限に、動画の音を下げる。もともと小さい音は上げない
+function balance() { if (!S.duck || !A.mo) return; const m = loud(A.mo, 60), b = A.bgm ? loud(A.bgm, R.hit() / FPS) * S.volB / 100 : 0; S.volM = !m || !b ? 100 : Math.max(1, Math.min(100, Math.round(50 * b / m))); Rs['v-mo'][0].show(); live(); }
+function volume(k) { if (k === 'volM') { S.duck = false; $('duck').checked = false; } if (k === 'volB') balance(); live(); changed('snd'); }
+function live() { for (const [k, v] of [['mo', S.volM], ['bgm', S.volB], ['voice', S.volV], ['se', S.volE]]) if (play1.g?.[k]) play1.g[k].gain.value = v / 100; }   // 再生中なら、その場で音量に反映する
+all('#mo button').forEach(b => b.onclick = async () => { const v = b.dataset.v === 'on'; if (v === S.mo) return; stopPlay(); S.mo = v; sync(); changed('snd'); await loadSound(); });
+$('duck').onchange = e => { S.duck = e.target.checked; balance(); changed('snd'); };
+
 async function openMotion() {
   const input = new MB.Input({ source: new MB.BlobSource(B.motion.blob), formats: MB.ALL_FORMATS }), t = await input.getPrimaryVideoTrack().catch(() => null);
   if (!t) throw new Error('動画として読み込めませんでした。MP4かMOVを選んでください'); if (!await t.canDecode()) throw new Error('この動画の形式は、お使いのブラウザで開けません。H.264のMP4を使ってください');
   return { t, first: await t.getFirstTimestamp(), end: await t.computeDuration() };
 }
-function paint(x, s, w, h) {                                     // 左右を削り、16:9に合わせて中央を使う
-  const iw = s.displayWidth, ih = s.displayHeight; let sx = S.trimL, sw = iw - S.trimL - S.trimR, sh = ih, sy = 0;
-  if (sw / sh > W / H) { const k = sh * W / H; sx += (sw - k) / 2; sw = k; } else { const k = sw * H / W; sy = (sh - k) / 2; sh = k; }
-  x.imageSmoothingQuality = 'high'; s.draw(x, sx, sy, sw, sh, 0, 0, w, h);
+// 画角。fz は画面いっぱいを100とした大きさ、fx・fy は寄せる位置（50が中央）。はみ出さない所は黒
+let fit = 1;                                                     // 動画全体がちょうど入る大きさ
+function box(iw, ih, w, h) { const sw = iw - S.trimL - S.trimR, a = w / sw, b = h / ih, k = Math.max(a, b); fit = Math.min(a, b) / k; const z = k * Math.max(fit, S.fz / 100), dw = sw * z, dh = ih * z; return { sw, dw, dh, x: (w - dw) * S.fx / 100, y: (h - dh) * S.fy / 100 }; }
+function paint(x, s, w, h) {
+  const iw = s.displayWidth, ih = s.displayHeight, b = box(iw, ih, w, h);
+  if (S.fz < 100) { x.fillStyle = '#000'; x.fillRect(0, 0, w, h); } x.imageSmoothingQuality = 'high'; s.draw(x, S.trimL, 0, b.sw, ih, b.x, b.y, b.dw, b.dh);
 }
+function thumb(x, s) { const k = Math.max(128 / s.displayWidth, 72 / s.displayHeight), w = s.displayWidth * k, h = s.displayHeight * k; s.draw(x, 0, 0, s.displayWidth, s.displayHeight, (128 - w) / 2, (72 - h) / 2, w, h); }
+function framed() { stopPlay(); if (tab === 't-edit') srcView = true; Rs['c-frame'][0].show(); reload(); }
+function zoomTo(z) { stopSrc(); S.fz = z; S.fx = S.fy = 50; framed(); commit(); }
+$('f-full').onclick = () => zoomTo(100); $('f-all').onclick = () => zoomTo(Math.floor(fit * 100));
 // ---- 動画の編集：使う部分（clips）を並べたものが、演出の前半になる。a・bは元動画の秒 ----
 let srcEnd = 0, needle = 0, csel, thumbs = [], vid = null, srcView = true, stripId = 0; const F = 1 / FPS;
 const fitDur = () => { if (S.clips) S.dur = Math.min(20, Math.max(8, Math.ceil((S.clips.reduce((t, c) => t + nf(c), 0) + 73) / FPS * 2) / 2)); };
@@ -122,14 +189,14 @@ async function loadMotion() {
       if (s) { const c = canvas(480, 270); paint(c.getContext('2d'), s, 480, 270); fr.push(c); if (i === hit - 1) { const l = canvas(); paint(l.getContext('2d'), s, W, H); R.setLast(l); } s.close(); } else if (fr.length) fr.push(fr[fr.length - 1]);
       if (++i % 15 === 0) work(`読み込み中 ${Math.round(i / hit * 100)}%`);
     }
-    frames = fr; work(); $('seek').max = R.total() - 1; if (!vid || oldN === 0 || pos >= R.total()) pos = R.total() - 1; $('go').disabled = $('play').disabled = false; if (tab === 't-edit') clipList(); if (mode() === 'layer') sync(); seek(pos);
+    await loadSound(m); if (id !== loadId) return; frames = fr; work(); $('seek').max = R.total() - 1; if (!vid || oldN === 0 || pos >= R.total()) pos = R.total() - 1; $('go').disabled = $('play').disabled = false; if (tab === 't-edit') clipList(); if (mode() === 'layer') sync(); seek(pos);
   } catch (e) { if (id === loadId) { work(); say(e.message); if (frames.length) $('go').disabled = $('play').disabled = false; } throw e; }
 }
 async function openStrip(m) {                                    // 帯に並べる小さな絵と、位置を探すための再生用動画
   const id = ++stripId; if (vid) { vid.v.pause(); URL.revokeObjectURL(vid.v.src); } const v = document.createElement('video'); v.playsInline = v.muted = true; v.preload = 'auto'; v.src = URL.createObjectURL(B.motion.blob); vid = { v, blob: B.motion.blob }; thumbs = [];
   v.onseeked = v.onloadeddata = () => { if (id === stripId) draw(); }; v.onended = () => stopSrc(); needle = Math.min(needle, srcEnd); goNeedle(needle);
   const N = 14, ts = Array.from({ length: N }, (_, i) => m.first + (i + .5) / N * srcEnd);
-  try { for await (const s of new MB.VideoSampleSink(m.t).samplesAtTimestamps(ts)) { if (id !== stripId) { s?.close(); return; } const c = canvas(128, 72); if (s) { paint(c.getContext('2d'), s, 128, 72); s.close(); } thumbs.push(c); drawStrip(); } } catch { }
+  try { for await (const s of new MB.VideoSampleSink(m.t).samplesAtTimestamps(ts)) { if (id !== stripId) { s?.close(); return; } const c = canvas(128, 72); if (s) { thumb(c.getContext('2d'), s); s.close(); } thumbs.push(c); drawStrip(); } } catch { }
   if (tab === 't-edit') clipList();
 }
 function goNeedle(t) { needle = Math.max(0, Math.min(srcEnd - F, Math.round(t * FPS) / FPS)); srcView = true; if (vid && !vid.on) vid.v.currentTime = needle + F * .3; drawStrip(); draw(); }
@@ -188,28 +255,40 @@ function paintView() {
 let scr;
 function seek(i) { pos = Math.max(0, Math.min(R.total() - 1, Math.round(i))); draw(); }
 $('seek').oninput = e => { stopPlay(); stopSrc(); srcView = false; seek(+e.target.value); };
-const parts = () => [['bgm', S.volB, 0], ['voice', S.volV, S.voiceAt], ['se', S.volE, 0]].filter(p => A[p[0]] && p[1] > 0);
-function play1(c, dest, from, at) { for (const [k, v, t] of parts()) { const s = c.createBufferSource(), g = c.createGain(); s.buffer = A[k]; g.gain.value = v / 100; s.connect(g).connect(dest); const o = from - t; if (o < A[k].duration) s.start(at + Math.max(0, -o), Math.max(0, o)); (play1.on ||= []).push(s); } }
+const parts = () => [['mo', S.volM, 0], ['bgm', S.volB, 0], ['voice', S.volV, S.voiceAt], ['se', S.volE, 0]].filter(p => A[p[0]] && p[1] > 0);
+function play1(c, dest, from, at) { for (const [k, v, t] of parts()) { const s = c.createBufferSource(), g = c.createGain(); s.buffer = A[k]; g.gain.value = v / 100; s.connect(g).connect(dest); if (c === actx) (play1.g ||= {})[k] = g; const o = from - t; if (o < A[k].duration) s.start(at + Math.max(0, -o), Math.max(0, o)); (play1.on ||= []).push(s); } }
 $('play').onclick = () => { stopSrc(); if (playing) return stopPlay(); if (pos >= R.total() - 1) pos = 0; run(R.total()); };
 function peek() { if (busy || $('play').disabled) return; stopPlay(); stopSrc(); pos = Math.max(0, R.hit() - 18 - (S.tr === 'fade' ? Math.round(S.fadeLen * FPS) : 0)); run(Math.min(R.total(), R.hit() + 66)); }   // 切り替わりの前後だけ再生
 function run(end) {
   srcView = false; const c = ac(); if (c.state !== 'running') c.resume().catch(() => {});
   for (let j = 0; j < R.flashes(); j++) R.red(j); R.final(); if (S.showUI && !R.ui) R.buildUI();       // 重い処理を先に済ませて、再生を止めない
-  const from = pos / FPS, t0 = c.currentTime + .06, p0 = performance.now() + 60, me = playing = {}; play1.on = []; play1(c, c.destination, from, t0); $('play').textContent = '停止';
+  const from = pos / FPS, t0 = c.currentTime + .06, p0 = performance.now() + 60, me = playing = {}; play1.on = []; play1.g = {}; play1(c, c.destination, from, t0); $('play').textContent = '停止';
   const step = () => { if (playing !== me) return; const t = from + Math.max(0, (performance.now() - p0) / 1000), i = Math.floor(t * FPS); if (i >= end) { pos = end - 1; stopPlay(); return draw(); } pos = i; paintView(); requestAnimationFrame(step); }; step();
 };
 function stopPlay() { if (!playing) return; playing = null; (play1.on || []).forEach(s => { try { s.stop(); } catch { } }); $('play').textContent = '再生'; draw(); }
 
 // ---- プレビュー上の操作 ----
 let drag = null; const at = e => { const b = view.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * W, (e.clientY - b.top) / b.height * H]; };
+const pts = new Map(); let hold = null;
+function grab() {                                                // 今の指の位置を基準にする。指が増減したときも取り直す
+  const p = [...pts.values()], v = vid?.v; if (!p.length || !v?.videoWidth) { hold = null; return; }
+  hold = { c: mid(p), d: p.length > 1 ? Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]) : 0, z: S.fz, b: box(v.videoWidth, v.videoHeight, W, H) };
+}
+const mid = p => [p.slice(0, 2).reduce((t, q) => t + q[0], 0) / Math.min(2, p.length), p.slice(0, 2).reduce((t, q) => t + q[1], 0) / Math.min(2, p.length)];
+function pull() {
+  const p = [...pts.values()], c = mid(p), v = vid.v, h = hold; if (h.d && p.length > 1) S.fz = Math.round(Math.max(Math.floor(fit * 100), Math.min(300, h.z * Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]) / h.d)));
+  const b = box(v.videoWidth, v.videoHeight, W, H), k = b.dw / h.b.dw, to = (o, d, w) => Math.abs(w - d) < 1 ? 50 : Math.max(0, Math.min(100, o / (w - d) * 100));
+  S.fx = to(c[0] - (h.c[0] - h.b.x) * k, b.dw, W); S.fy = to(c[1] - (h.c[1] - h.b.y) * k, b.dh, H); framed();
+}
 view.onpointerdown = e => {
+  if (tab === 't-edit') { if (!B.motion || busy) return; stopPlay(); stopSrc(); srcView = true; draw(); pts.set(e.pointerId, at(e)); grab(); view.setPointerCapture(e.pointerId); return; }
   if (playing) return; const p = at(e);
   if (mode() === 'hit') { S.hx = Math.round(p[0] / W * 100); S.hy = Math.round(p[1] / H * 100); drag = { hit: 1 }; changed(); }
   else if (mode() === 'layer' && cur()) { if (pos < R.hit() + HIT) seek(R.total() - 1); drag = { p, x: cur().x, y: cur().y }; }
   if (drag) { view.setPointerCapture(e.pointerId); e.preventDefault(); }
 };
-view.onpointermove = e => { const p = at(e); if (drag?.hit) { S.hx = Math.max(0, Math.min(100, Math.round(p[0] / W * 100))); S.hy = Math.max(0, Math.min(100, Math.round(p[1] / H * 100))); changed(); } else if (drag) { const l = cur(); l.x = Math.round(drag.x + (p[0] - drag.p[0]) / W * 100); l.y = Math.round(drag.y + (p[1] - drag.p[1]) / H * 100); Rs['c-layer'].forEach(r => r.show()); changed(); } };
-view.onpointerup = view.onpointercancel = () => { if (drag) { drag = null; commit(); } };
+view.onpointermove = e => { const p = at(e); if (pts.has(e.pointerId)) { pts.set(e.pointerId, p); if (hold && (hold.on ||= pts.size > 1 || Math.hypot(p[0] - hold.c[0], p[1] - hold.c[1]) > 12)) pull(); return; } if (drag?.hit) { S.hx = Math.max(0, Math.min(100, Math.round(p[0] / W * 100))); S.hy = Math.max(0, Math.min(100, Math.round(p[1] / H * 100))); changed(); } else if (drag) { const l = cur(); l.x = Math.round(drag.x + (p[0] - drag.p[0]) / W * 100); l.y = Math.round(drag.y + (p[1] - drag.p[1]) / H * 100); Rs['c-layer'].forEach(r => r.show()); changed(); } };
+view.onpointerup = view.onpointercancel = e => { if (pts.delete(e.pointerId)) { const on = hold?.on; grab(); if (hold) hold.on = on; else commit(); return; } if (drag) { drag = null; commit(); } };
 // ---- レイヤー ----
 function inkGrid() {
   const g = $('inks'); g.textContent = ''; const used = new Set(S.layers.filter(l => l.type === 'ink' && l.on).map(l => l.src));
@@ -238,7 +317,7 @@ $('l-del').onclick = () => { S.layers = S.layers.filter(l => l.id !== sel); sel 
 $('l-add').onclick = () => { const l = layer(Object.keys(A.inks)[0], 'all'); S.layers.push(l); sel = l.id; sync(); changed(); };
 
 // ---- 画面の同期 ----
-const TABS = [['t-edit', '動画'], ['t-text', '文字'], ['t-layer', '墨'], ['t-cut', '切り替え'], ['t-more', 'その他']];
+const TABS = [['t-edit', '動画'], ['t-text', '文字'], ['t-layer', '墨'], ['t-cut', '切り替え'], ['t-snd', '音'], ['t-more', 'その他']];
 $('tabs').innerHTML = TABS.map(t => `<button role="tab" id="b-${t[0]}" aria-controls="${t[0]}">${t[1]}</button>`).join('');
 function show(t) { if (tab !== t && !busy && !$('go').disabled) say(''); stopSrc(); tab = t; srcView = true; if (t === 't-layer' || t === 't-text' || t === 't-cut') toEnd(); sync(); draw(); }
 TABS.forEach(t => $('b-' + t[0]).onclick = () => show(t[0]));
@@ -248,7 +327,10 @@ function sync() {
   Object.values(Rs).flat().forEach(r => r.show()); for (const k of ['name', 'call', 'l1', 'l2']) if ($('i-' + k).value !== S[k]) $('i-' + k).value = S[k];
   const press = (box, v) => all(`#${box} button[data-v]`).forEach(b => b.ariaPressed = b.dataset.v === v); press('winner', S.winner); press('tr', S.tr); $('noise').checked = S.noise; $('noise').parentElement.hidden = S.tr === 'noise'; $('c-noise').hidden = !S.noise && S.tr !== 'noise'; $('c-fade').hidden = S.tr !== 'fade'; $('d-hit').hidden = S.tr === 'fade'; Rs['c-hit'][0].el.parentElement.hidden = $('glow').parentElement.hidden = S.tr === 'noise';
   $('glow').checked = S.glow; $('showUI').checked = S.showUI; for (const [k] of [...SRC, ...SND]) { $('n-' + k).textContent = B[k]?.name || 'なし'; if ($('d-' + k)) $('d-' + k).disabled = !B[k]; }
-  view.classList.toggle('grab', mode() === 'hit' || (mode() === 'layer' && !!cur()));
+  for (const [k] of SND) $('v-' + k).hidden = !B[k];
+  $('mo-n').textContent = !B.motion ? '動画を選ぶと使えます' : hasSnd ? (S.mo ? '入れる' : '入れない') : 'この動画には音がありません'; all('#mo button').forEach(b => { b.disabled = !hasSnd; b.ariaPressed = hasSnd && (b.dataset.v === 'on') === S.mo; }); $('mo-v').hidden = !S.mo || !A.mo; $('duck').checked = S.duck;
+  const fr = Rs['c-frame'][0]; fr.el.min = Math.floor(fit * 100); fr.show(); $('f-all').hidden = fit > .99;
+  view.classList.toggle('grab', (tab === 't-edit' && !!B.motion) || mode() === 'hit' || (mode() === 'layer' && !!cur()));
   $('usebox').hidden = !B.motion; $('f-motion').parentElement.classList.toggle('main', !B.motion);
   if (tab === 't-edit' && S.clips && srcEnd) clipList();
   if (tab === 't-layer') { inkGrid(); list(); const l = cur(); $('ed').hidden = !l; $('l-src').textContent = ''; for (const [k, v] of Object.entries(A.inks)) $('l-src').add(new Option(v.name, k)); if (l) { $('l-src').value = l.src; $('l-range').value = l.range; $('l-fh').ariaPressed = l.fh; $('l-fv').ariaPressed = l.fv; } }
@@ -281,6 +363,7 @@ async function render(onP) {
   if (copy) { asrc = new MB.EncodedAudioPacketSource('aac'); o.addAudioTrack(asrc); note = '音は元データのまま'; }
   else if (p.length) {
     const c = new OfflineAudioContext(2, Math.round(dur * 48000), 48000), lim = c.createDynamicsCompressor(); lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .08; lim.connect(c.destination); play1(c, p.length > 1 ? lim : c.destination, 0, 0); mix = await c.startRendering();
+    if (!await MB.canEncodeAudio('aac', { numberOfChannels: 2, sampleRate: 48000 }).catch(() => false)) await import('./vendor/aac-encoder-1.66.5.min.mjs').then(q => q.registerAacEncoder()).catch(e => console.warn(e));   // AACを作れないブラウザだけ、部品を読み込む
     const ac = await firstOk('canEncodeAudio', ['aac', 'opus', 'mp3', 'flac'], { numberOfChannels: 2, sampleRate: 48000 }); if (!ac) throw new Error('このブラウザは音声の書き出しに対応していません'); asrc = new MB.AudioBufferSource({ codec: ac, ...(ac === 'flac' ? {} : { bitrate: ac === 'opus' ? 192e3 : 192e3 }) }); o.addAudioTrack(asrc); if (ac !== 'aac') note = `音声の形式は${ac}。再生できないアプリがあります`;
   }
   await o.start();
@@ -317,7 +400,7 @@ async function sample() {
 // 動画を選ぶ前は無地の背景。文字と最後の動きだけを確認できる
 const DEMO = 150, PLAIN = canvas(); { const x = PLAIN.getContext('2d'); x.fillStyle = '#4a4446'; x.fillRect(0, 0, W, H); }
 function blank() {
-  if (vid) { vid.on = false; vid.v.pause(); } vid = null; thumbs = []; frames = []; srcEnd = 0; R.n = DEMO; R.setLast(PLAIN); $('seek').max = R.total() - 1; pos = 0; $('go').disabled = true; $('play').disabled = false; work();
+  if (vid) { vid.on = false; vid.v.pause(); } vid = null; thumbs = []; frames = []; srcEnd = 0; hasSnd = false; delete A.mo; whole = null; fit = 1; R.n = DEMO; R.setLast(PLAIN); $('seek').max = R.total() - 1; pos = 0; $('go').disabled = true; $('play').disabled = false; work();
 }
 function tidy() {                                                // 切り抜きがあった頃の保存を、今の形に直す
   delete B.mask; delete S.bg; delete S.bgColor; S.layers = S.layers.filter(l => l.type === 'ink');

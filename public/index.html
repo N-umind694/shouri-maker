@@ -17,6 +17,8 @@ button:disabled{opacity:.4;cursor:default}.main{background:var(--red);border-col
 :focus-visible{outline:3px solid var(--on);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 #tabs{display:flex}#tabs button{flex:1 1 auto;padding-inline:4px;white-space:nowrap}
+dialog{border:1px solid var(--ink);background:var(--bg);color:var(--ink);padding:20px 16px 8px;width:min(420px,calc(100% - 32px))}dialog::backdrop{background:rgba(20,16,17,.6)}dialog h2{margin-top:0}dialog button{flex:1 1 100%;justify-content:center}
+#v-bgm:not([hidden]),#v-voice:not([hidden]),#v-se:not([hidden]),#mo-v:not([hidden]){border-bottom:1px solid var(--line);padding:4px 0}
 </style></head><body>
 <style>
 header{background:var(--red);color:#fff;padding:10px max(16px,calc((100% - 1240px)/2));display:flex;gap:12px;align-items:center;justify-content:space-between}
@@ -70,6 +72,8 @@ ol button{padding:4px 10px}ol .nm{border:0;background:none;text-align:left;justi
   <canvas id="strip" role="slider" tabindex="0" aria-label="使うところ"></canvas>
   <p id="use"></p><div id="c-len"></div>
   <p class="note">選んだところの最後の絵が、結果画面になります。</p>
+  <h2>映す大きさと位置</h2><p class="note">上の画面を1本指で動かすと位置、2本指で広げると大きさが変わります。</p>
+  <div class="row"><button id="f-full">画面いっぱい</button><button id="f-all">全体を入れる</button></div><div id="c-frame"></div>
   <details id="d-split"><summary>分けてつなぐ・速さを変える</summary><div id="c-split"></div><div class="row"><button id="e-split">この位置で分ける</button></div><ol id="clips"></ol><div id="c-clip"></div></details></div></section>
 
 <section id="t-text" hidden><div id="c-text"></div><div id="c-title"></div>
@@ -91,8 +95,12 @@ ol button{padding:4px 10px}ol .nm{border:0;background:none;text-align:left;justi
   <details id="d-hit"><summary>細かく調整する</summary><p class="note">上の画面を押すと、寄りと揺れの中心を決められます。</p><div id="c-hit"></div>
   <label class="c"><input type="checkbox" id="glow">赤黒・白黒の画面で目の光を残す</label></details></section>
 
-<section id="t-more" hidden><h2>音</h2><div id="snds"></div><p class="note" style="margin-top:12px">BGMは自分の曲にも替えられます。</p>
-  <details><summary>音量を変える</summary><div id="c-snd"></div></details>
+<section id="t-snd" hidden>
+  <div class="src"><div><b>動画の音</b><span id="mo-n"></span></div><div class="row" id="mo" style="margin:0"><button data-v="on">入れる</button><button data-v="off">入れない</button></div></div>
+  <div id="mo-v"><label class="c"><input type="checkbox" id="duck">BGMより小さくする（自動）</label><div id="v-mo"></div></div>
+  <div id="snds"></div></section>
+
+<section id="t-more" hidden>
   <label class="c"><input type="checkbox" id="showUI">結果画面のメニューとスコアを出す</label>
   <details><summary>最後の絵を画像で保存する</summary><div class="row"><button id="s-frame">最後の絵（PNG）</button></div></details>
   <details><summary>動画の端の黒い線を削る</summary><div id="c-trim"></div></details>
@@ -101,5 +109,7 @@ ol button{padding:4px 10px}ol .nm{border:0;background:none;text-align:left;justi
 
 <section id="out" hidden><h2>完成した動画</h2><video id="res" controls playsinline style="width:100%;background:#222"></video><p class="note" id="info"></p><div class="row"><button id="save" class="main">MP4を保存</button></div></section>
 </main></div>
+<dialog id="ask" aria-labelledby="ask-t"><h2 id="ask-t">動画の音も入れますか？</h2><p class="note">あとから「音」タブで変えられます。</p><div class="row"><button value="on" class="main">音ありで入れる</button><button value="off">音なしで入れる</button><button value="">やめる</button></div></dialog>
+<script type="importmap">{"imports":{"mediabunny":"./vendor/mediabunny.min.mjs"}}</script>
 <script type="module" src="./app.js"></script>
 </body></html>
