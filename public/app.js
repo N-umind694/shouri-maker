@@ -183,7 +183,7 @@ function paintView() {
   if (mode() === 'cut' && !playing) {
     vx.fillStyle = '#17b45c'; vx.fillRect(0, 0, 960, 540); const c = R.mask ? (stroke ? quick() : R.getChar()) : R.base; vx.drawImage(c, 0, 0, 960, 540); return;
   }
-  scr ||= canvas(); const x = scr.getContext('2d'); R.drawFrame(x, pos, B.motion ? frames[Math.min(pos, frames.length - 1)] : pos < R.hit() ? demo(pos) : null); vx.drawImage(scr, 0, 0, 960, 540);
+  scr ||= canvas(); const x = scr.getContext('2d'); R.drawFrame(x, pos, B.motion ? frames[Math.min(pos, frames.length - 1)] : PLAIN); vx.drawImage(scr, 0, 0, 960, 540);
   if (mode() === 'hit' && !playing) { const X = S.hx * 9.6, Y = S.hy * 5.4; for (const [c, w] of [['#fff', 6], ['#be0f22', 3]]) { vx.strokeStyle = c; vx.lineWidth = w; vx.beginPath(); vx.arc(X, Y, 18, 0, 7); vx.moveTo(X - 30, Y); vx.lineTo(X + 30, Y); vx.moveTo(X, Y - 30); vx.lineTo(X, Y + 30); vx.stroke(); } }
 }
 let scr, qk; function quick() { qk ||= canvas(); const x = qk.getContext('2d'); x.globalCompositeOperation = 'copy'; x.drawImage(R.mask, 0, 0); x.globalCompositeOperation = 'source-in'; x.drawImage(R.base, 0, 0); return qk; }
@@ -372,26 +372,16 @@ async function sample() {
   const g = await Promise.all(Object.entries(f).map(async ([k, [p, n]]) => [k, await get(p), n]));
   for (const [k, b, n] of g) B[k] = { blob: b, name: n, ink: k.startsWith('ink') };
 }
-// 動画を選ぶ前に流す、仮の人影。場面が3回変わり、最後に手前へ迫る
-const DEMO = 150, SCENES = [[0, 32, '#ece4d6', [.30, 2.5], [.36, 2.7]], [32, 78, '#be0f22', [.68, .72], [.64, .8]], [78, 122, '#be0f22', [.66, 1.5], [.58, 1.75]], [122, 150, '#ece4d6', [.52, 1.25], [.36, 2.05]]];
-function person(x, cx, k) {
-  const g = H * .28 * k, y = H * (.30 + .10 * k); x.save(); x.translate(W * cx, y); x.scale(g / 100, g / 100); x.beginPath(); x.ellipse(0, 0, 44, 54, 0, 0, 7); x.fill();
-  x.beginPath(); x.moveTo(-17, 40); x.lineTo(-19, 66); x.quadraticCurveTo(-88, 76, -98, 128); x.lineTo(-112, 420); x.lineTo(112, 420); x.lineTo(98, 128); x.quadraticCurveTo(88, 76, 19, 66); x.lineTo(17, 40); x.fill(); x.restore();
-}
-let demoC; function demo(i, only) {
-  const c = only || i >= DEMO - 1 ? canvas() : demoC ||= canvas(), x = c.getContext('2d'), s = SCENES.find(s => i < s[1]) || SCENES[3], t = Math.min(1, (i - s[0]) / (s[1] - 1 - s[0])), e = s === SCENES[3] ? t ** 4 : t, m = k => s[3][k] + (s[4][k] - s[3][k]) * e;
-  if (!only) { x.fillStyle = s[2]; x.fillRect(0, 0, W, H); if (s[2] !== '#be0f22') { x.fillStyle = '#2b2728'; x.beginPath(); x.moveTo(0, 0); x.lineTo(W, 0); x.lineTo(W, H * .52); x.lineTo(0, H * .1); x.fill(); } }
-  x.fillStyle = only ? '#fff' : '#5d5558'; person(x, m(0), m(1)); if (only || i >= DEMO - 1) return c;
-  x.fillStyle = '#fff'; x.strokeStyle = '#2b2728'; x.lineWidth = 10; x.lineJoin = 'round'; x.textAlign = 'center'; x.font = '700 46px "Noto Sans JP", sans-serif'; x.strokeText('ここに動画が入ります', W / 2, 90); x.fillText('ここに動画が入ります', W / 2, 90); return c;
-}
+// 動画を選ぶ前は無地の背景。文字と最後の動きだけを確認できる
+const DEMO = 150, PLAIN = canvas(); { const x = PLAIN.getContext('2d'); x.fillStyle = '#4a4446'; x.fillRect(0, 0, W, H); }
 function blank() {
-  if (vid) { vid.on = false; vid.v.pause(); } vid = null; thumbs = []; frames = []; srcEnd = 0; maskKey = null; R.n = DEMO; R.setLast(demo(DEMO - 1)); R.setMask(demo(DEMO - 1, true)); $('seek').max = R.total() - 1; pos = R.total() - 1; $('go').disabled = true; $('play').disabled = false; work();
+  if (vid) { vid.on = false; vid.v.pause(); } vid = null; thumbs = []; frames = []; srcEnd = 0; maskKey = null; R.n = DEMO; R.setLast(PLAIN); R.setMask(null); $('seek').max = R.total() - 1; pos = 0; $('go').disabled = true; $('play').disabled = false; work();
 }
 async function boot(reset) {
   work('読み込み中'); say(''); try {
     const old = reset ? null : await idb('get', 'now'); if (old?.S?.layers && old.B?.ink1 && old.B.motion?.name !== '見本の動画') { S = R.S = { ...START(), place: null, ...old.S }; B = old.B; for (const k of ['left', 'right']) if (/^見本/.test(B[k]?.name)) delete B[k]; for (const [k, v] of [['name', 'MASTER OF DARK MECHA INMU FRIED RICE'], ['l1', 'ゴミ処理イキだ……'], ['l2', 'そのガラクタを…']]) if (S[k] === v) S[k] = ''; last = JSON.stringify(S); } else await sample();
     for (const [k, v] of Object.entries(B)) { if (!v) continue; if (v.ink) await addInk(k, v.blob, v.name); else if (k === 'left' || k === 'right') A[k] = await img(v.blob); else if (k === 'bgm' || k === 'voice' || k === 'se') A[k] = await decodeAudio(v.blob).catch(() => null); }
-    R.setMask(B.mask ? cover(await img(B.mask.blob)) : null); masks.clear(); maskKey = B.mask?.key; if (maskKey) masks.set(maskKey, R.mask); await fonts(); R.n = 0; if (B.motion) await loadMotion(); else blank(); sync(); srcView = false; draw();
+    R.setMask(B.mask ? cover(await img(B.mask.blob)) : null); masks.clear(); maskKey = B.mask?.key; if (maskKey) masks.set(maskKey, R.mask); await fonts(); R.n = 0; if (B.motion) await loadMotion(); else blank(); sync(); srcView = false; pos = 0; draw();
   } catch (e) { console.error(e); if (!reset) return boot(true); say(e.message); }
 }
 for (const d of ['d-layer', 'd-hit']) $(d).ontoggle = () => { sync(); draw(); };
