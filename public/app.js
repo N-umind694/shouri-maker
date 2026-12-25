@@ -13,6 +13,8 @@ R.A = A; R.S = S;
 const sub = { edit: 'use', text: 'name' };                       // タブの中の小さな切り替え
 const mode = () => tab === 't-layer' ? 'layer' : tab === 't-cut' && $('d-hit').open ? 'hit' : tab;
 const work = t => { $('go').textContent = t || 'MP4を書き出す'; };
+const ja = (e, t) => /[ぁ-んァ-ン]/.test(e?.message) ? e.message : t;    // ブラウザが出す英語のエラーは、そのまま見せない
+const NG = 'この動画を読み込めませんでした。SafariかChromeでこのページを開いて、もう一度選んでください';
 const say = t => { $('msg').hidden = !t; $('msg').textContent = t || ''; };
 const img = blob => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('画像を読み込めませんでした')); i.src = URL.createObjectURL(blob); });
 
@@ -34,7 +36,7 @@ $('undo').onclick = async () => { commit(); if (!hist.length) return; const a = 
 const SRC = [['motion', '勝利モーション動画', 'video/*'], ['left', '左のアイコン', 'image/*'], ['right', '右のアイコン', 'image/*']], SND = [['bgm', 'BGM'], ['voice', '声'], ['se', '効果音']];
 function srcRow(box, k, name, accept, del) {
   const d = document.createElement('div'); d.className = 'src'; d.innerHTML = `<div><b>${name}</b><span id="n-${k}"></span></div><div class="row" style="margin:0"><label class="file">選ぶ<input type="file" id="f-${k}" accept="${accept}"></label>${del ? `<button id="d-${k}">外す</button>` : ''}</div>`; $(box).append(d); if (del) { const v = document.createElement('div'); v.id = 'v-' + k; $(box).append(v); }
-  $('f-' + k).onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { if (k === 'motion') await addMotion(f); else await put(k, f, f.name, true); } catch (err) { say(err.message); } };
+  $('f-' + k).onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { if (k === 'motion') await addMotion(f); else await put(k, f, f.name, true); } catch (err) { console.warn(err); say(ja(err, k === 'motion' ? NG : 'このファイルは読み込めませんでした')); } };
   if (del) $('d-' + k).onclick = () => { delete B[k]; delete A[k]; balance(); sync(); stopPlay(); store(); };
 }
 SRC.forEach(s => srcRow(s[0] === 'motion' ? 'src-v' : 'src-i', ...s)); SND.forEach(s => srcRow('snds', ...s, 'audio/*,video/mp4,video/quicktime,.m4a,.mp3,.wav', true));
@@ -160,8 +162,25 @@ $('duck').onchange = e => { S.duck = e.target.checked; balance(); changed('snd')
 
 async function openMotion() {
   const input = new MB.Input({ source: new MB.BlobSource(B.motion.blob), formats: MB.ALL_FORMATS }), t = await input.getPrimaryVideoTrack().catch(() => null);
-  if (!t) throw new Error('動画として読み込めませんでした。MP4かMOVを選んでください'); if (!await t.canDecode()) throw new Error('この動画の形式は、お使いのブラウザで開けません。H.264のMP4を使ってください');
+  if (!t) throw new Error('動画として読み込めませんでした。MP4かMOVを選んでください');
   return { t, first: await t.getFirstTimestamp(), end: await t.computeDuration() };
+}
+// 動画のコマを順に取り出す。スマホでは読み取り機能が途中で止まることがあるので、
+// 0 ふつうの読み取り → 1 ソフトだけの読み取り → 2 再生用の動画から1コマずつ、の順に、止まったコマから続ける
+let way = { lv: 0 };
+const limit = (p, ms) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error('timeout')), ms); })]).finally(() => clearTimeout(t)); };
+async function* pick(m, ts) {
+  const blob = B.motion.blob; if (way.blob !== blob) way = { blob, lv: await m.t.canDecode().catch(() => false) ? 0 : 2 }; const me = way; let i = 0;
+  for (; me.lv < 2; me.lv++) {
+    const it = new MB.VideoSampleSink(m.t, me.lv ? { hardwareAcceleration: 'prefer-software' } : {}).samplesAtTimestamps(ts.slice(i));
+    try { for (;;) { const n = await limit(it.next(), 10000); if (n.done) return; i++; yield n.value; } } catch (e) { console.warn('動画の読み取りをやり直します', me.lv, i, e); } finally { it.return().catch(() => { }); }
+  }
+  const v = document.createElement('video'), on = k => new Promise((ok, no) => { v.addEventListener(k, ok, { once: true }); v.addEventListener('error', () => no(new Error('この動画の形式は、お使いのブラウザで開けません。H.264のMP4を使ってください')), { once: true }); });
+  v.muted = v.playsInline = true; v.preload = 'auto'; v.src = URL.createObjectURL(blob);
+  try {
+    const ready = on('loadeddata'); v.load(); await limit(ready, 15000); await limit(v.play(), 2000).catch(() => { }); v.pause();
+    for (; i < ts.length; i++) { if (Math.abs(v.currentTime - ts[i]) > .001 || v.seeking) { const s = on('seeked'); v.currentTime = ts[i]; await limit(s, 10000); } yield { displayWidth: v.videoWidth, displayHeight: v.videoHeight, draw: (x, ...a) => x.drawImage(v, ...a), close() { } }; }
+  } finally { v.pause(); URL.revokeObjectURL(v.src); v.removeAttribute('src'); v.load(); }
 }
 // 画角。fz は画面いっぱいを100とした大きさ、fx・fy は寄せる位置（50が中央）。はみ出さない所は黒
 let gap = [1, 1], fit = 1;                                                     // 動画全体がちょうど入る大きさ
@@ -186,22 +205,25 @@ async function loadMotion() {
   try {
     const m = await openMotion(); if (id !== loadId) return; srcEnd = m.end - m.first;
     if (!S.clips) { S.clips = [newClip(0, srcEnd > 5.65 ? 5 : srcEnd)]; fitDur(); last = JSON.stringify(S); }
-    if (vid?.blob !== B.motion.blob) openStrip(m);
-    const n = S.clips.reduce((t, c) => t + nf(c), 0), oldN = R.n; R.n = n; const hit = R.hit(), ts = plan(m, hit), sink = new MB.VideoSampleSink(m.t), fr = []; let i = 0;
-    for await (const s of sink.samplesAtTimestamps(ts)) {
+    const fresh = vid?.blob !== B.motion.blob; if (fresh) openStrip();
+    const n = S.clips.reduce((t, c) => t + nf(c), 0), oldN = R.n; R.n = n; const hit = R.hit(), ts = plan(m, hit), fr = []; let i = 0;
+    for await (const s of pick(m, ts)) {
       if (id !== loadId) { s?.close(); return; }
       if (s) { const c = canvas(480, 270); paint(c.getContext('2d'), s, 480, 270); fr.push(c); if (i === hit - 1) { const l = canvas(); paint(l.getContext('2d'), s, W, H); R.setLast(l); } s.close(); } else if (fr.length) fr.push(fr[fr.length - 1]);
       if (++i % 15 === 0) work(`読み込み中 ${Math.round(i / hit * 100)}%`);
     }
-    await loadSound(m); if (id !== loadId) return; frames = fr; work(); $('seek').max = R.total() - 1; if (!vid || oldN === 0 || pos >= R.total()) pos = R.total() - 1; $('go').disabled = $('play').disabled = false; if (tab === 't-edit') clipList(); if (mode() === 'layer') sync(); stale = false; seek(pos); mini(); if (want) playEnd();
-  } catch (e) { if (id === loadId) { stale = want = false; work(); say(e.message); if (frames.length) $('go').disabled = $('play').disabled = false; } throw e; }
+    await loadSound(m); if (id !== loadId) return; frames = fr; work(); $('seek').max = R.total() - 1; if (!vid || oldN === 0 || pos >= R.total()) pos = R.total() - 1; $('go').disabled = $('play').disabled = false; if (tab === 't-edit') clipList(); if (mode() === 'layer') sync(); stale = false; seek(pos); mini(); if (fresh || !thumbs.length) stripPics(m); if (want) playEnd();
+  } catch (e) { if (id === loadId) { stale = want = false; work(); say(ja(e, NG)); if (frames.length) $('go').disabled = $('play').disabled = false; } throw e; }
 }
 function mini() { if (!R.last || !S.clips) return; const c = canvas(); R.drawFrame(c.getContext('2d'), R.total() - 1); const x = $('fl-r').firstChild.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, 160, 90); }   // 結果画面の小さな見本
-async function openStrip(m) {                                    // 帯に並べる小さな絵と、位置を探すための再生用動画
+function openStrip() {                                           // 位置を探すための再生用動画
   const id = ++stripId; if (vid) { vid.v.pause(); URL.revokeObjectURL(vid.v.src); } const v = document.createElement('video'); v.playsInline = v.muted = true; v.preload = 'auto'; v.src = URL.createObjectURL(B.motion.blob); vid = { v, blob: B.motion.blob }; thumbs = [];
   v.onseeked = v.onloadeddata = () => { if (id === stripId) draw(); }; needle = Math.min(needle, srcEnd); goNeedle(needle);
+}
+async function stripPics(m) {                                    // 帯に並べる小さな絵。読み取りが重ならないよう、本編を読み終えてから作る
+  const id = stripId; thumbs = [];
   const N = 14, ts = Array.from({ length: N }, (_, i) => m.first + (i + .5) / N * srcEnd);
-  try { for await (const s of new MB.VideoSampleSink(m.t).samplesAtTimestamps(ts)) { if (id !== stripId) { s?.close(); return; } const c = canvas(128, 72); if (s) { thumb(c.getContext('2d'), s); s.close(); } thumbs.push(c); drawStrip(); } } catch { }
+  try { for await (const s of pick(m, ts)) { if (id !== stripId) { s?.close(); return; } const c = canvas(128, 72); if (s) { thumb(c.getContext('2d'), s); s.close(); } thumbs.push(c); drawStrip(); } } catch { }
   if (tab === 't-edit') clipList();
 }
 function goNeedle(t) { needle = Math.max(0, Math.min(srcEnd - F, Math.round(t * FPS) / FPS)); srcView = true; if (vid && !vid.on) vid.v.currentTime = needle + F * .3; drawStrip(); draw(); }
@@ -386,8 +408,8 @@ async function render(onP) {
   }
   await o.start();
   if (copy) { const cfg = await copy.getDecoderConfig(); let first = true; for await (const k of new MB.EncodedPacketSink(copy).packets()) { if (k.timestamp >= dur) break; await asrc.add(k, first ? { decoderConfig: cfg } : undefined); first = false; } } else if (mix) await asrc.add(mix);
-  const m = await openMotion(), sink = new MB.VideoSampleSink(m.t), mc = canvas(), mx = mc.getContext('2d'); let i = 0;
-  for await (const s of sink.samplesAtTimestamps(plan(m, hit))) { if (s) { paint(mx, s, W, H); s.close(); } R.drawFrame(x, i, mc); await push(v, x, i); i++; onP(i / total); }
+  const m = await openMotion(), mc = canvas(), mx = mc.getContext('2d'); let i = 0;
+  for await (const s of pick(m, plan(m, hit))) { if (s) { paint(mx, s, W, H); s.close(); } R.drawFrame(x, i, mc); await push(v, x, i); i++; onP(i / total); }
   for (; i < total; i++) { R.drawFrame(x, i); await push(v, x, i); onP(i / total); if (i % 4 === 0) await new Promise(r => setTimeout(r)); }
   await o.finalize(); return { blob: new Blob([o.target.buffer], { type: 'video/mp4' }), note: [`${W}×${H}・${FPS}fps・${dur}秒`, vc === 'avc' ? 'H.264' : vc, note].filter(Boolean).join('、') };
 }
@@ -395,7 +417,7 @@ $('go').onclick = async () => {
   if (busy) return;
   busy = true; stopPlay(); $('go').disabled = $('play').disabled = true; const main = document.querySelector('main'); main.inert = true;
   try { const r = await render(p => { work(`書き出し中 ${Math.round(p * 100)}%`); }); out = r.blob; const v = $('res'); if (v.src) URL.revokeObjectURL(v.src); v.src = URL.createObjectURL(out); $('info').textContent = `${r.note}、${(out.size / 1e6).toFixed(1)}MB`; $('out').hidden = false; say(''); main.inert = false; $('out').scrollIntoView({ block: 'end' }); }
-  catch (e) { say('書き出せませんでした: ' + e.message); console.error(e); }
+  catch (e) { say('書き出せませんでした。' + ja(e, 'もう一度押すか、SafariかChromeで開いて試してください')); console.error(e); }
   main.inert = false; busy = false; work(); $('go').disabled = $('play').disabled = false; draw();
 };
 async function save(name, data) {
@@ -429,7 +451,7 @@ async function boot(reset) {
     const old = reset ? null : await idb('get', 'now'); if (old?.S?.layers && old.B?.ink1 && old.B.motion?.name !== '見本の動画') { S = R.S = { ...START(), ...old.S }; B = old.B; tidy(); S.name = caps(S.name); S.call = caps(S.call); for (const k of ['left', 'right']) if (/^見本/.test(B[k]?.name)) delete B[k]; for (const [k, v] of [['name', 'MASTER OF DARK MECHA INMU FRIED RICE'], ['l1', 'ゴミ処理イキだ……'], ['l2', 'そのガラクタを…']]) if (S[k] === v) S[k] = ''; last = JSON.stringify(S); } else await sample();
     for (const [k, v] of Object.entries(B)) { if (!v) continue; if (v.ink) await addInk(k, v.blob, v.name); else if (k === 'left' || k === 'right') A[k] = await img(v.blob); else if (k === 'bgm' || k === 'voice' || k === 'se') A[k] = await decodeAudio(v.blob).catch(() => null); }
     await fonts(); R.n = 0; if (B.motion) await loadMotion(); else blank(); sync(); srcView = false; pos = 0; draw();
-  } catch (e) { console.error(e); if (!reset) return boot(true); say(e.message); }
+  } catch (e) { console.error(e); if (!reset) return boot(true); say(ja(e, '読み込めませんでした。ページを開き直してください')); }
 }
 for (const d of ['d-layer', 'd-hit']) $(d).ontoggle = () => { sync(); draw(); };
 $('reset').onclick = async () => { await idb('delete', 'now'); boot(true); };
