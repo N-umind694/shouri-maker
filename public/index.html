@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>勝利演出メーカー</title>
+<meta name="description" content="動画を入れるだけで、格闘ゲーム風の勝利演出を作れるサイト。キャラの切り抜き、墨の合成、名前とセリフ、BGMを付けてMP4で保存できます。素材はブラウザの中だけで処理します。">
+<meta property="og:title" content="勝利演出メーカー"><meta property="og:description" content="動画を入れるだけで、格闘ゲーム風の勝利演出を作れます。"><meta property="og:type" content="website">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Noto+Sans+JP:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1819);--ink:light-dark(#2b2728,#f0ebe6);--sub:light-dark(#655d5f,#b3a9a8);--line:light-dark(#cfc7c5,#4a4243);--field:light-dark(#f4f0ec,#272223);--red:#be0f22;--on:light-dark(#be0f22,#ff6a74)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;border-radius:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans JP","Hiragino Sans",sans-serif;overflow-x:clip}
+[hidden]{display:none!important}
+button,.file{font-family:inherit;font-size:15px;font-weight:700;line-height:1.3;min-height:44px;padding:8px 14px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-align:center}
+button[aria-pressed=true],button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+button:disabled{opacity:.4;cursor:default}.main{background:var(--red);border-color:var(--red);color:#fff}
+:focus-visible{outline:3px solid var(--on);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{background:var(--red);color:#fff;padding:10px max(16px,calc((100% - 1240px)/2));display:flex;gap:12px;align-items:center;justify-content:space-between}
+h1{font-size:22px;line-height:1.2;margin:0}
+header button{background:#fff;border-color:#fff;color:#be0f22}
+.wrap{max-width:1272px;margin:auto;padding:0 16px 48px}
+#stage{position:sticky;top:0;z-index:5;background:var(--bg);padding:12px 0 8px;margin:0 -16px;padding-inline:16px;border-bottom:1px solid var(--line)}
+#view{display:block;width:100%;aspect-ratio:16/9;background:#222;touch-action:pan-y}
+#view.grab{touch-action:none;cursor:move}
+.play{display:flex;gap:8px;align-items:center;margin-top:8px}.play input{flex:1}.play output{font:700 18px "Barlow Condensed",sans-serif;width:4.6em;text-align:right}
+.play button{padding:8px 12px;white-space:nowrap}
+#msg{margin:8px 0 0;padding:8px 12px;background:var(--red);color:#fff}
+@media(min-width:960px){.wrap{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:28px;align-items:start}#stage{border:0;padding-top:20px}}
+</style>
+<header><h1>勝利演出メーカー</h1><button id="go" disabled>MP4を書き出す</button></header>
+<div class="wrap">
+<div id="stage">
+  <canvas id="view" width="960" height="540" aria-label="プレビュー"></canvas>
+  <div class="play"><button id="play" disabled>再生</button><input type="range" id="seek" min="0" max="239" value="239" aria-label="再生位置"><output id="time">0.00秒</output><button id="undo" disabled>戻す</button></div>
+  <p id="msg" role="status" hidden></p>
+</div>
+<style>
+nav{display:flex;overflow-x:auto;gap:0;margin:16px 0 0;border-bottom:3px solid var(--red)}
+nav button{flex:1 1 0;border:0;padding:8px 11px;color:var(--sub);background:none}
+nav button[aria-selected=true]{background:var(--red);color:#fff}
+section{padding-top:18px}h2{font-size:19px;line-height:1.3;margin:0 0 6px}h3{font-size:16px;margin:22px 0 6px}
+p{margin:0 0 12px}.note{color:var(--sub);font-size:14px}
+label.t{display:block;margin:0 0 12px;font-weight:700;font-size:14px}label.t input,select{display:block;width:100%;margin-top:4px;font-family:inherit;font-size:16px;font-weight:400;line-height:1.4;padding:9px 10px;border:1px solid var(--line);background:var(--field);color:var(--ink);min-height:44px}
+label.r{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3.6em;gap:10px;align-items:center;min-height:44px;font-size:14px}label.r output{text-align:right;font:700 17px "Barlow Condensed",sans-serif}
+input[type=range]{accent-color:var(--red);height:32px;width:100%;margin:0}
+label.c{display:flex;gap:10px;align-items:center;min-height:44px}label.c input{width:22px;height:22px;accent-color:var(--red);margin:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.file{position:relative;overflow:hidden}.file input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}.file:focus-within{outline:3px solid var(--on);outline-offset:2px}
+.src{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;border-bottom:1px solid var(--line);padding:10px 0}.src b,.src span{overflow-wrap:anywhere}.src span{display:block;font-size:14px;color:var(--sub)}
+</style>
+<main>
+<nav id="tabs" role="tablist" aria-label="設定"></nav>
+<style>
+#strip{display:block;width:100%;height:84px;touch-action:none;cursor:grab;background:#222}
+#use{font-weight:700;font-size:17px;margin:10px 0}
+details{border-top:1px solid var(--line);margin-top:22px;padding-top:4px}details+details{margin-top:4px}summary{font-weight:700;min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--sub)}summary::before{content:"＋";margin-right:8px}details[open]>summary::before{content:"−"}
+ol{list-style:none;margin:0 0 14px;padding:0;border-top:1px solid var(--line)}
+ol li{display:grid;grid-template-columns:64px minmax(0,1fr) auto auto auto;gap:6px;align-items:center;border-bottom:1px solid var(--line);padding:6px}#list li{grid-template-columns:auto 64px minmax(0,1fr) auto auto}
+ol li.sel{background:var(--field);box-shadow:inset 5px 0 var(--red)}
+ol canvas{width:64px;height:36px;background:#222}#list canvas{background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0 0/12px 12px}
+ol button{padding:4px 10px}ol .nm{border:0;background:none;text-align:left;justify-content:start;padding:4px 0;font-size:14px;overflow-wrap:anywhere}ol input{width:22px;height:22px;accent-color:var(--red)}
+#inks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}#inks button,#inks .file{padding:0;height:auto;aspect-ratio:16/9;min-height:0;border:1px solid var(--line);background:#fff;color:#2b2728;font-weight:700;font-size:14px}#inks canvas{width:100%;display:block}#inks button[aria-pressed=true]{outline:4px solid var(--red);outline-offset:-2px;background:#fff}
+</style>
+<section id="t-edit"><div id="src-v"></div>
+  <div id="usebox" hidden><h2 style="margin-top:18px">使うところを選ぶ</h2><p class="note" id="how"></p>
+  <canvas id="strip" role="slider" tabindex="0" aria-label="使うところ"></canvas>
+  <p id="use"></p><div id="c-len"></div>
+  <p class="note">選んだところの最後の絵が、結果画面になります。</p>
+  <details id="d-split"><summary>分けてつなぐ・速さを変える</summary><div id="c-split"></div><div class="row"><button id="e-split">この位置で分ける</button></div><ol id="clips"></ol><div id="c-clip"></div></details></div></section>
+
+<section id="t-text" hidden><div id="c-text"></div>
+  <h3>勝者</h3><div class="row" id="winner"><button data-v="left">左</button><button data-v="right">右</button></div>
+  <div id="c-score"></div><div id="src-i"></div>
+  <details><summary>アイコンの位置を直す</summary><h3>左</h3><div id="c-left"></div><h3>右</h3><div id="c-right"></div></details></section>
+
+<section id="t-layer" hidden>
+  <h2>キャラの切り抜き</h2><p id="auton" role="status"></p>
+  <div class="row"><button id="fix">おかしい所を直す</button><button id="auto" class="main" hidden>切り抜く</button></div>
+  <div id="fixp" hidden><p class="note">上の画面で、いらない所を押すと消えます。緑の所を押すと戻ります。なぞって直すこともできます。</p><div class="row"><button id="fixend" class="main">直し終わり</button><button id="mundo" disabled>1つ戻す</button></div></div>
+  <h2>墨を選ぶ</h2><div id="inks"></div>
+  <h2>墨の置き方</h2><div class="row"><button data-p="split">前と後ろに分ける</button><button data-p="back">後ろだけ</button><button data-p="front">前だけ</button></div>
+  <details id="d-layer"><summary>墨を1つずつ調整する</summary><p class="note">上にあるものほど手前です。選んだ墨は、上の画面を指でなぞると動かせます。</p><ol id="list"></ol>
+    <div id="ed"><label class="t">素材<select id="l-src"></select></label>
+    <label class="t">使う部分<select id="l-range"><option value="all">全体</option><option value="left">左側</option><option value="right">右側</option><option value="top">上側</option><option value="bottom">下側</option></select></label>
+    <div id="c-layer"></div><div class="row"><button id="l-fh">左右反転</button><button id="l-fv">上下反転</button><button id="l-dup">複製</button><button id="l-del">削除</button></div></div>
+    <div class="row"><button id="l-add">墨を重ねる</button></div>
+    <h3>いちばん奥の背景</h3><div class="row" id="bg"><button data-v="frame">元の背景</button><button data-v="color">単色</button><input type="color" id="bgColor" aria-label="背景の色" style="height:44px;width:60px;padding:2px;border:1px solid var(--ink);background:none"></div></details></section>
+
+<section id="t-more" hidden><h2>音</h2><div id="snds"></div><p class="note" style="margin-top:12px">BGMは自分の曲にも替えられます。</p>
+  <details><summary>音量を変える</summary><div id="c-snd"></div></details>
+  <details id="d-hit"><summary>切り替えの衝撃を変える</summary><p class="note">上の画面を押すと、寄りと揺れの中心を決められます。</p><div id="c-hit"></div>
+  <label class="c"><input type="checkbox" id="glow">赤黒の画面で目の光を残す</label><label class="c"><input type="checkbox" id="showUI">結果画面のメニューとスコアを出す</label></details>
+  <details><summary>キャラや最後の絵を画像で保存する</summary><div class="row"><button id="s-char">キャラだけ（透過PNG）</button><button id="s-frame">最後の絵（PNG）</button><label class="file">自分で切り抜いたPNGを使う<input type="file" id="f-mask" accept="image/png,image/webp"></label></div></details>
+  <details><summary>動画の端の黒い線を削る</summary><div id="c-trim"></div></details>
+  <div class="row" style="margin-top:22px"><button id="reset">最初の状態に戻す</button></div></section>
+
+<section id="out" hidden><h2>完成した動画</h2><video id="res" controls playsinline style="width:100%;background:#222"></video><p class="note" id="info"></p><div class="row"><button id="save" class="main">MP4を保存</button></div></section>
+</main></div>
+<footer style="max-width:1272px;margin:auto;padding:0 16px 32px;font-size:14px"><a href="./LICENSES.txt" style="color:var(--sub)">使用しているソフトウェアのライセンス</a></footer>
+<script type="module" src="./app.js"></script>
+</body></html>
