@@ -1,5 +1,5 @@
 import * as MB from './vendor/mediabunny.min.mjs';
-import { Renderer, W, H, FPS, HIT, canvas } from './render.js';
+import { Renderer, W, H, FPS, HIT, canvas } from './render.js?v=83f4237f';
 const $ = id => document.getElementById(id), all = q => [...document.querySelectorAll(q)];
 const view = $('view'), vx = view.getContext('2d'), R = new Renderer();
 const layer = (src, range, o = {}) => ({ id: Math.random().toString(36).slice(2, 8), type: 'ink', src, range, on: true, x: 0, y: 0, s: 100, r: 0, o: 100, fh: false, fv: false, ...o });
