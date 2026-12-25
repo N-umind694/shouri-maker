@@ -16,6 +16,8 @@ const work = t => { $('go').textContent = t || 'MP4を書き出す'; };
 const ja = (e, t) => /[ぁ-んァ-ン]/.test(e?.message) ? e.message : t;    // ブラウザが出す英語のエラーは、そのまま見せない
 const NG = 'この動画を読み込めませんでした。SafariかChromeでこのページを開いて、もう一度選んでください';
 const say = t => { $('msg').hidden = !t; $('msg').textContent = t || ''; };
+// 動画を選んだあとの読み込みは、画面の真ん中に出す。null で閉じる
+const pop = p => { $('pop').hidden = p === null; if (p !== null) { $('pop-n').textContent = p + '%'; $('pop-b').value = p; } };
 const img = blob => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('画像を読み込めませんでした')); i.src = URL.createObjectURL(blob); });
 
 // ---- 保存（この端末のブラウザ内） ----
@@ -91,11 +93,11 @@ for (const k of ['glow', 'showUI']) $(k).onchange = e => { S[k] = e.target.check
 async function put(k, blob, name, user, sound) {
   const old = B[k], keep = JSON.stringify(S); B[k] = { blob, name };
   try {
-    if (k === 'motion') { if (user) { Object.assign(S, { trimL: 0, trimR: 0, clips: null, fz: 100, fx: 50, fy: 50, mo: !!sound, duck: true }); needle = 0; } await loadMotion(); if (user) { sub.edit = 'use'; show('t-edit'); say(sndErr); playPart(); } }
+    if (k === 'motion') { if (user) { Object.assign(S, { trimL: 0, trimR: 0, clips: null, fz: 100, fx: 50, fy: 50, mo: !!sound, duck: true }); needle = 0; pop(0); } await loadMotion(); pop(null); if (user) { sub.edit = 'use'; show('t-edit'); say(sndErr); playPart(); } }
     else if (k === 'left' || k === 'right') { A[k] = await img(blob); if (user) { S[k] = { z: 1, x: 50, y: 50 }; seek(R.total() - 1); } changed('icon'); }
     else { A[k] = await decodeAudio(blob); balance(); }
   } catch (e) {
-    B[k] = old; if (k === 'motion') { if (user) S = R.S = JSON.parse(keep); if (old) await loadMotion().catch(() => { }); else { delete B[k]; blank(); draw(); } } sync(); throw e;
+    B[k] = old; if (k === 'motion') { pop(null); if (user) S = R.S = JSON.parse(keep); if (old) await loadMotion().catch(() => { }); else { delete B[k]; blank(); draw(); } } sync(); throw e;
   }
   sync(); store();
 }
@@ -210,7 +212,7 @@ async function loadMotion() {
     for await (const s of pick(m, ts)) {
       if (id !== loadId) { s?.close(); return; }
       if (s) { const c = canvas(480, 270); paint(c.getContext('2d'), s, 480, 270); fr.push(c); if (i === hit - 1) { const l = canvas(); paint(l.getContext('2d'), s, W, H); R.setLast(l); } s.close(); } else if (fr.length) fr.push(fr[fr.length - 1]);
-      if (++i % 15 === 0) work(`読み込み中 ${Math.round(i / hit * 100)}%`);
+      if (++i % 5 === 0) { const p = Math.min(99, Math.round(i / hit * 100)); work(`読み込み中 ${p}%`); if (!$('pop').hidden) pop(p); }
     }
     await loadSound(m); if (id !== loadId) return; frames = fr; work(); $('seek').max = R.total() - 1; if (!vid || oldN === 0 || pos >= R.total()) pos = R.total() - 1; $('go').disabled = $('play').disabled = false; if (tab === 't-edit') clipList(); if (mode() === 'layer') sync(); stale = false; seek(pos); mini(); if (fresh || !thumbs.length) stripPics(m); if (want) playEnd();
   } catch (e) { if (id === loadId) { stale = want = false; work(); say(ja(e, NG)); if (frames.length) $('go').disabled = $('play').disabled = false; } throw e; }

@@ -22,6 +22,7 @@ dialog{border:1px solid var(--ink);background:var(--bg);color:var(--ink);padding
 .seg{display:flex;margin:0 0 16px;border-bottom:1px solid var(--line)}#usebox .seg{margin-top:14px}.seg button{flex:1 1 auto;border:0;border-bottom:3px solid transparent;padding:8px 4px;font-size:14px;white-space:nowrap;color:var(--sub)}.seg button[aria-pressed=true]{background:none;color:var(--ink);border-bottom-color:var(--red)}
 #flow{display:flex;margin:8px 0 12px;font-weight:700;font-size:14px;min-height:54px}#flow>span{display:flex;align-items:center;gap:8px;padding:6px 8px;min-width:0}#fl-v{background:var(--red);color:#fff;flex:1 1 0}#fl-r{border:1px solid var(--ink);border-left:0}#fl-r canvas{width:72px;height:auto;flex:none}
 label.r:has(input:disabled){opacity:.35}
+#pop{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(20,16,17,.6)}#pop[hidden]{display:none}#pop>div{display:grid;gap:10px;justify-items:center;width:min(280px,calc(100% - 48px));padding:22px 20px;background:var(--bg);color:var(--ink);border:1px solid var(--ink)}#pop span{font-size:52px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums}#pop progress{appearance:none;-webkit-appearance:none;width:100%;height:10px;border:0;border-radius:0;background:var(--line)}#pop progress::-webkit-progress-bar{background:var(--line);border-radius:0}#pop progress::-webkit-progress-value{background:var(--red);border-radius:0}#pop progress::-moz-progress-bar{background:var(--red);border-radius:0}
 </style></head><body>
 <style>
 header{background:var(--red);color:#fff;padding:10px max(16px,calc((100% - 1240px)/2));display:flex;gap:12px;align-items:center;justify-content:space-between}
@@ -110,7 +111,8 @@ ol button{padding:4px 10px}ol .nm{border:0;background:none;text-align:left;justi
 
 <section id="out" hidden><h2>完成した動画</h2><video id="res" controls playsinline style="width:100%;background:#222"></video><p class="note" id="info"></p><div class="row"><button id="save" class="main">MP4を保存</button></div></section>
 </main></div>
+<div id="pop" role="status" hidden><div><b>動画を読み込み中</b><span id="pop-n">0%</span><progress id="pop-b" max="100" value="0" aria-label="読み込み"></progress></div></div>
 <dialog id="ask" aria-labelledby="ask-t"><h2 id="ask-t">動画の音も入れますか？</h2><p class="note">あとから「音」タブで変えられます。</p><div class="row"><button value="on" class="main">音ありで入れる</button><button value="off">音なしで入れる</button><button value="">やめる</button></div></dialog>
 <script type="importmap">{"imports":{"mediabunny":"./vendor/mediabunny.min.mjs"}}</script>
-<script type="module" src="./app.js?v=43293970"></script>
+<script type="module" src="./app.js?v=51159ce2"></script>
 </body></html>
