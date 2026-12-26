@@ -312,13 +312,20 @@ const parts = () => [['mo', S.volM, 0], ['bgm', S.volB, 0], ['voice', S.volV, S.
 function play1(c, dest, from, at) { for (const [k, v, t] of parts()) { const s = c.createBufferSource(), g = c.createGain(); s.buffer = A[k]; g.gain.value = v / 100; s.connect(g).connect(dest); if (c === actx) (play1.g ||= {})[k] = g; const o = from - t; if (o < A[k].duration) s.start(at + Math.max(0, -o), Math.max(0, o)); (play1.on ||= []).push(s); } }
 $('play').onclick = () => { stopSrc(); if (playing) return stopPlay(); if (pos >= R.total() - 1) pos = 0; run(R.total()); };
 function peek() { if (busy || $('play').disabled) return; stopPlay(); stopSrc(); pos = Math.max(0, R.hit() - 18 - (S.tr === 'fade' ? Math.round(S.fadeLen * FPS) : 0)); run(Math.min(R.total(), R.hit() + 66)); }   // 切り替わりの前後だけ再生
-function run(end, quiet) {
-  srcView = false; const c = ac(); if (c.state !== 'running') c.resume().catch(() => {});
+// iPhoneは、イヤホンや通話で音の出口が変わると、使い回した再生機能の音が崩れることがある。再生のたびに新しく作る
+function freshAudio() { const o = actx; actx = null; const c = ac(); if (o) setTimeout(() => o.close().catch(() => { }), 200); return c; }
+function limiter(c) { const l = c.createDynamicsCompressor(); l.threshold.value = -2; l.knee.value = 0; l.ratio.value = 20; l.attack.value = .001; l.release.value = .08; l.connect(c.destination); return l; }   // 重ねた音が割れないように抑える
+async function run(end, quiet) {
+  stopPlay(); $('res').pause();                                   // 前の音や、完成した動画の音と重ねない
+  srcView = false; 
   for (let j = 0; j < R.flashes(); j++) R.red(j); R.final(); if (S.showUI && !R.ui) R.buildUI();       // 重い処理を先に済ませて、再生を止めない
-  const from = pos / FPS, t0 = c.currentTime + .06, p0 = performance.now() + 60, me = playing = {}; play1.on = []; play1.g = {}; if (!quiet) play1(c, c.destination, from, t0); $('play').textContent = '停止';
+  const from = pos / FPS, me = playing = {}; play1.on = []; play1.g = {}; play1.out = null; $('play').textContent = '停止';
+  let c; if (!quiet) { c = freshAudio(); await Promise.race([c.resume().catch(() => { }), new Promise(ok => setTimeout(ok, 400))]); if (playing !== me) return; }   // 音の準備ができてから、絵と同時に始める
+  const p0 = performance.now() + (quiet ? 0 : 60);
+  if (c) { const t0 = c.currentTime + .06, out = play1.out = c.createGain(); out.gain.setValueAtTime(from > 0 ? 0 : 1, t0); if (from > 0) out.gain.linearRampToValueAtTime(1, t0 + .02); out.connect(parts().length > 1 ? limiter(c) : c.destination); play1(c, out, from, t0); }
   const step = () => { if (playing !== me) return; const t = from + Math.max(0, (performance.now() - p0) / 1000), i = Math.floor(t * FPS); if (i >= end) { pos = end - 1; stopPlay(); return draw(); } pos = i; paintView(); requestAnimationFrame(step); }; step();
 };
-function stopPlay() { if (!playing) return; playing = null; (play1.on || []).forEach(s => { try { s.stop(); } catch { } }); $('play').textContent = '再生'; draw(); }
+function stopPlay() { if (!playing) return; playing = null; const o = play1.out, n = o ? o.context.currentTime : 0; if (o) { o.gain.cancelScheduledValues(n); o.gain.setTargetAtTime(0, n, .01); } (play1.on || []).forEach(s => { try { s.stop(n + .06); } catch { } }); $('play').textContent = '再生'; draw(); }
 
 // ---- プレビュー上の操作 ----
 let drag = null; const at = e => { const b = view.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * W, (e.clientY - b.top) / b.height * H]; };
@@ -417,7 +424,7 @@ async function render(onP) {
   if (p.length === 1 && p[0][0] === 'bgm' && S.volB === 100) { const t = await new MB.Input({ source: new MB.BlobSource(B.bgm.blob), formats: MB.ALL_FORMATS }).getPrimaryAudioTrack().catch(() => null); if (t && await t.getCodec() === 'aac') copy = t; }
   if (copy) { asrc = new MB.EncodedAudioPacketSource('aac'); o.addAudioTrack(asrc); note = '音は元データのまま'; }
   else if (p.length) {
-    const c = new OfflineAudioContext(2, Math.round(dur * 48000), 48000), lim = c.createDynamicsCompressor(); lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .08; lim.connect(c.destination); play1(c, p.length > 1 ? lim : c.destination, 0, 0); mix = await c.startRendering();
+    const c = new OfflineAudioContext(2, Math.round(dur * 48000), 48000), lim = limiter(c); play1(c, p.length > 1 ? lim : c.destination, 0, 0); mix = await c.startRendering();
     if (!await MB.canEncodeAudio('aac', { numberOfChannels: 2, sampleRate: 48000 }).catch(() => false)) await import('./vendor/aac-encoder-1.66.5.min.mjs').then(q => q.registerAacEncoder()).catch(e => console.warn(e));   // AACを作れないブラウザだけ、部品を読み込む
     const ac = await firstOk('canEncodeAudio', ['aac', 'opus', 'mp3', 'flac'], { numberOfChannels: 2, sampleRate: 48000 }); if (!ac) throw new Error('このブラウザは音声の書き出しに対応していません'); asrc = new MB.AudioBufferSource({ codec: ac, ...(ac === 'flac' ? {} : { bitrate: ac === 'opus' ? 192e3 : 192e3 }) }); o.addAudioTrack(asrc); if (ac !== 'aac') note = `音声の形式は${ac}。再生できないアプリがあります`;
   }
@@ -439,6 +446,8 @@ async function save(name, data) {
   const d = window.claude?.use ? await window.claude.use('downloads') : null;
   try { if (d) await d.save({ filename: name, data }); else if (!window.claude) { const a = document.createElement('a'); a.href = URL.createObjectURL(data); a.download = name; a.click(); } else say('この表示では保存できません。ブラウザでこのページを開いてから保存してください'); } catch (e) { say('保存しませんでした。もう一度押すとやり直せます'); }
 }
+$('res').onplay = () => stopPlay();
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopPlay(); });
 $('save').onclick = () => out && save('victory_result.mp4', out);
 const png = c => new Promise(r => c.toBlob(r, 'image/png'));
 $('s-frame').onclick = async () => { if (R.last) save('last_frame.png', await png(R.last)); };
