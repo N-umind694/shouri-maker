@@ -73,7 +73,28 @@ async function undoOne(r) {
   if (r.k === 'volM') { S.duck = true; balance(); sync(); return changed('snd'); }
   const t = r.get(); if (!t) return; t[r.k] = v; r.put(); if (r.k === 'len') playPart();
 }
-$('unsplit').onclick = async () => { if (busy) return; stopPlay(); stopSrc(); if (!await sure('分ける前の状態に戻しますか？')) return; S.clips = [newClip(0, srcEnd > 5.65 ? 5 : srcEnd)]; csel = S.clips[0].id; cutAt.at = .5; edited(); showCut(); };
+// 分けた部分を1本につなぐ。選んでいた範囲は変えない
+function joinAll(sp) { const a = Math.min(...S.clips.map(c => c.a)), b = Math.max(...S.clips.map(c => c.b)); S.clips = [newClip(a, Math.min(b, a + 17 * sp), sp)]; csel = S.clips[0].id; cutAt.at = .5; }
+// 画面ごとの「この項目をリセット」。入れた動画・画像・音は消さない
+const back = (...k) => k.forEach(q => { S[q] = JSON.parse(JSON.stringify(BASE[q])); });
+const SEC = {
+  'edit:use': ['使うところ', () => { const c = clip(), n = srcEnd > 5.65 ? 5 : srcEnd; c.a = 0; c.b = n; edited(); goNeedle(0); playPart(); }],
+  'edit:frame': ['画角', () => { back('fz', 'fx', 'fy'); framed(); }],
+  'edit:split': ['分ける・速さ', () => { joinAll(1); edited(); showCut(); }],
+  'text:name': ['名前・セリフ', () => back('name', 'call', 'l1', 'l2', 'titleEnd'), '打った文字も消えます。'],
+  'text:win': ['勝敗', () => back('winner', 'sl', 'sr', 'pct')],
+  'text:icon': ['アイコンの位置', () => back('left', 'right')],
+  't-layer': ['墨', () => { S.layers = [layer('ink3', 'all')]; sel = S.layers[0].id; }],
+  't-cut': ['切り替え', () => back('tr', 'noise', 'noiseLen', 'fadeLen', 'red', 'power', 'shake', 'hx', 'hy', 'glow')],
+  't-snd': ['音量', () => { back('volB', 'volV', 'volE', 'voiceAt', 'volM', 'duck'); balance(); }],
+  't-more': ['その他', () => { const t = S.trimL || S.trimR; back('showUI', 'trimL', 'trimR'); if (t) reload(); }]
+};
+for (const [id, [name, go, note]] of Object.entries(SEC)) {
+  const b = document.createElement('button'); b.className = 'sec'; b.textContent = 'この項目をリセット';
+  b.onclick = async () => { if (busy) return; stopPlay(); stopSrc(); if (!await sure(`「${name}」をリセットしますか？${note || ''}`)) return; commit(); go(); sync(); changed(); commit(); };
+  if (id === 't-more') $('reset').before(b); else { const d = document.createElement('div'); d.className = 'row end'; d.append(b); (id.includes(':') ? document.querySelector(`[data-panel='${id}']`) : $(id)).append(d); }
+}
+$('unsplit').onclick = async () => { if (busy) return; stopPlay(); stopSrc(); if (!await sure('分ける前の状態に戻しますか？')) return; joinAll(1); edited(); showCut(); };
 const cutAt = { at: .5 };
 // 位置のバーは、右・下に動かすと絵も右・下に動く。中央が0
 const place = { get x() { return Math.round((S.fx - 50) * 2 * Math.sign(gap[0])); }, set x(v) { S.fx = 50 + v / 2 * Math.sign(gap[0]); }, get y() { return Math.round((S.fy - 50) * 2 * Math.sign(gap[1])); }, set y(v) { S.fy = 50 + v / 2 * Math.sign(gap[1]); } };
