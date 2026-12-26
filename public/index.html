@@ -23,6 +23,7 @@ dialog{border:1px solid var(--ink);background:var(--bg);color:var(--ink);padding
 #flow{display:flex;margin:8px 0 12px;font-weight:700;font-size:14px;min-height:54px}#flow>span{display:flex;align-items:center;gap:8px;padding:6px 8px;min-width:0}#fl-v{background:var(--red);color:#fff;flex:1 1 0}#fl-r{border:1px solid var(--ink);border-left:0}#fl-r canvas{width:72px;height:auto;flex:none}
 label.r:has(input:disabled){opacity:.35}
 .row.end{margin-top:24px;justify-content:flex-end}
+#decide{width:100%;justify-content:center;margin:10px 0 14px}
 #tones{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:0 0 14px}#tones button,#tones .file{min-width:0;padding:4px;font-size:13px}#tones button[aria-label]{background:var(--c);border-color:var(--c)}#tones button[aria-label][aria-pressed=true],#tones .on{outline:3px solid var(--ink);outline-offset:2px}#tones .on{box-shadow:inset 0 -8px var(--c)}
 label.r .back{border:0;background:none;padding:0;min-width:0;width:36px;height:44px;min-height:44px;font-size:22px;line-height:1;color:var(--red);justify-content:center}
 #pop{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(20,16,17,.6)}#pop[hidden]{display:none}#pop>div{display:grid;gap:10px;justify-items:center;width:min(280px,calc(100% - 48px));padding:22px 20px;background:var(--bg);color:var(--ink);border:1px solid var(--ink)}#pop span{font-size:52px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums}#pop progress{appearance:none;-webkit-appearance:none;width:100%;height:10px;border:0;border-radius:0;background:var(--line)}#pop progress::-webkit-progress-bar{background:var(--line);border-radius:0}#pop progress::-webkit-progress-value{background:var(--red);border-radius:0}#pop progress::-moz-progress-bar{background:var(--red);border-radius:0}
@@ -40,7 +41,7 @@ header button{background:#fff;border-color:#fff;color:#be0f22}
 #msg{margin:8px 0 0;padding:8px 12px;background:var(--red);color:#fff}
 @media(min-width:960px){.wrap{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:28px;align-items:start}#stage{border:0;padding-top:20px}}
 </style>
-<header><h1>勝利演出メーカー</h1><button id="go" disabled>MP4を書き出す</button></header>
+<header><h1>勝利演出メーカー</h1><button id="go" disabled>動画を書き出す</button></header>
 <div class="wrap">
 <div id="stage">
   <canvas id="view" width="960" height="540" aria-label="プレビュー"></canvas>
@@ -77,6 +78,7 @@ ol button{padding:4px 10px}ol .nm{border:0;background:none;text-align:left;justi
 <section id="t-edit"><div id="src-v"></div>
   <div id="usebox" hidden><div class="seg" data-seg="edit"><button data-p="use">使うところ</button><button data-p="frame">画角</button><button data-p="split">分ける・速さ</button></div>
   <canvas id="strip" role="slider" tabindex="0" aria-label="使うところ"></canvas>
+  <button id="decide" class="main" disabled>決定済み</button>
   <div data-panel="edit:use"><div id="flow"><span id="fl-v"></span><span id="fl-r"><canvas width="160" height="90"></canvas><b></b></span></div><div id="c-len"></div></div>
   <div data-panel="edit:frame"><div class="row"><button id="f-full">画面いっぱい</button><button id="f-all">全体を入れる</button></div><div id="c-frame"></div></div>
   <div data-panel="edit:split"><div id="c-split"></div><div class="row"><button id="e-split">この位置で分ける</button><button id="unsplit" hidden>↺ 分ける前に戻す</button></div><ol id="clips"></ol><div id="c-clip"></div></div></div></section>
@@ -114,12 +116,12 @@ ol button{padding:4px 10px}ol .nm{border:0;background:none;text-align:left;justi
   <div class="row" style="margin-top:22px"><button id="reset">全体をリセット</button></div>
   <p style="margin:28px 0 0;font-size:13px;text-align:right"><a href="./LICENSES.txt" style="color:var(--sub);text-decoration:none">ライセンス</a></p></section>
 
-<section id="out" hidden><h2>完成した動画</h2><video id="res" controls playsinline style="width:100%;background:#222"></video><p class="note" id="info"></p><div class="row"><button id="save" class="main">MP4を保存</button></div></section>
+<section id="out" hidden><h2>完成した動画</h2><video id="res" controls playsinline style="width:100%;background:#222"></video><p class="note" id="info"></p><div class="row"><button id="save" class="main">動画を保存</button></div><p class="note" id="save-n" hidden>次の画面で「ビデオを保存」を押すと、写真アプリに入ります。</p></section>
 </main></div>
 <div id="pop" role="status" hidden><div><b>動画を読み込み中</b><span id="pop-n">0%</span><progress id="pop-b" max="100" value="0" aria-label="読み込み"></progress></div></div>
 <dialog id="ask-i" aria-labelledby="ask-i-t"><h2 id="ask-i-t"></h2><div class="row"><button value="yes" class="main">戻す</button><button value="">やめる</button></div></dialog>
 <dialog id="ask-r" aria-labelledby="ask-r-t"><h2 id="ask-r-t">全体をリセットしますか？</h2><div class="row"><button value="set" class="main">設定だけ戻す（動画と文字は残す）</button><button value="all">全部消して最初から</button><button value="">やめる</button></div></dialog>
 <dialog id="ask" aria-labelledby="ask-t"><h2 id="ask-t">動画の音も入れますか？</h2><p class="note">あとから「音」タブで変えられます。</p><div class="row"><button value="on" class="main">音ありで入れる</button><button value="off">音なしで入れる</button><button value="">やめる</button></div></dialog>
 <script type="importmap">{"imports":{"mediabunny":"./vendor/mediabunny.min.mjs"}}</script>
-<script type="module" src="./app.js?v=ab28f78e"></script>
+<script type="module" src="./app.js?v=289b1797"></script>
 </body></html>
