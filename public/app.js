@@ -375,6 +375,10 @@ async function startLoop() {
 function stopSrc() { clearTimeout(lt); if (!lp) return; lp = null; $('play').textContent = '再生'; if (!vid) return; vid.on = false; vid.v.pause(); goNeedle(edgeT()); }
 all('#edge button').forEach(b => b.onclick = () => { edge = b.dataset.v; stopPlay(); stopSrc(); sync(); goNeedle(edgeT()); playPart(500); });
 new ResizeObserver(() => drawStrip()).observe($('strip'));
+// 下へスクロールしても、上の画面のすぐ下にタブを残す（横並びの広い画面では一番上）
+const wide = matchMedia('(min-width:960px)'), under = () => wide.matches || getComputedStyle($('stage')).position !== 'sticky' ? 0 : $('stage').offsetHeight, stick = () => $('tabs').style.setProperty('--st', under() + 'px');
+new ResizeObserver(stick).observe($('stage')); wide.onchange = stick;
+function toTop() { const y = document.querySelector('main').getBoundingClientRect().top + scrollY - under(); if (scrollY > y) scrollTo(0, y); }   // タブを替えたら、その画面の頭から見せる
 
 // ---- プレビュー ----
 let raf; function draw() { cancelAnimationFrame(raf); raf = requestAnimationFrame(paintView); }
@@ -473,7 +477,7 @@ $('l-add').onclick = () => { const l = layer(Object.keys(A.inks)[0], 'all'); S.l
 const TABS = [['t-edit', '動画'], ['t-text', '文字'], ['t-layer', '墨'], ['t-cut', '切り替え'], ['t-snd', '音'], ['t-more', 'その他']];
 $('tabs').innerHTML = TABS.map(t => `<button role="tab" id="b-${t[0]}" aria-controls="${t[0]}">${t[1]}</button>`).join('');
 function show(t) { if (tab !== t && !busy && !$('go').disabled) say(''); stopSrc(); tab = t; srcView = true; if (t === 't-edit' && B.motion) mini(); if (t === 't-layer' || t === 't-text' || t === 't-cut') toEnd(); sync(); draw(); }
-TABS.forEach(t => $('b-' + t[0]).onclick = async () => { if (busy || (pend && t[0] !== 't-edit' && !await settle())) return; show(t[0]); });
+TABS.forEach(t => $('b-' + t[0]).onclick = async () => { if (busy || (pend && t[0] !== 't-edit' && !await settle())) return; show(t[0]); toTop(); });
 function sync() {
   if (!cur()) sel = S.layers.find(l => l.type === 'ink')?.id;
   TABS.forEach(t => { $(t[0]).hidden = t[0] !== tab; $('b-' + t[0]).ariaSelected = t[0] === tab; });

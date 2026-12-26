@@ -16,7 +16,7 @@ button[aria-pressed=true],button[aria-selected=true]{background:var(--ink);color
 button:disabled{opacity:.4;cursor:default}.main{background:var(--red);border-color:var(--red);color:#fff}
 :focus-visible{outline:3px solid var(--on);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-#tabs{display:flex}#tabs button{flex:1 1 auto;padding-inline:4px;white-space:nowrap}
+#tabs{display:flex;position:sticky;top:var(--st,0px);z-index:4;background:var(--bg)}#tabs button{flex:1 1 auto;padding-inline:4px;white-space:nowrap}
 dialog{border:1px solid var(--ink);background:var(--bg);color:var(--ink);padding:20px 16px 8px;width:min(420px,calc(100% - 32px))}dialog::backdrop{background:rgba(20,16,17,.6)}dialog h2{margin-top:0}dialog button{flex:1 1 100%;justify-content:center}
 #v-bgm:not([hidden]),#v-voice:not([hidden]),#v-se:not([hidden]),#mo-v:not([hidden]){border-bottom:1px solid var(--line);padding:4px 0}
 .seg{display:flex;margin:0 0 16px;border-bottom:1px solid var(--line)}#usebox .seg{margin-top:14px}.seg button{flex:1 1 auto;border:0;border-bottom:3px solid transparent;padding:8px 4px;font-size:14px;white-space:nowrap;color:var(--sub)}.seg button[aria-pressed=true]{background:none;color:var(--ink);border-bottom-color:var(--red)}
@@ -39,6 +39,7 @@ header button{background:#fff;border-color:#fff;color:#be0f22}
 .play{display:flex;gap:8px;align-items:center;margin-top:8px}.play input{flex:1}.play output{font:700 18px "Barlow Condensed",sans-serif;width:4.6em;text-align:right}
 .play button{padding:8px 12px;white-space:nowrap}
 #msg{margin:8px 0 0;padding:8px 12px;background:var(--red);color:#fff}
+@media(max-height:560px) and (max-width:959px){#stage,#tabs{position:static}}
 @media(min-width:960px){.wrap{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:28px;align-items:start}#stage{border:0;padding-top:20px}}
 </style>
 <header><h1>勝利演出メーカー</h1><button id="go" disabled>動画を書き出す</button></header>
@@ -124,5 +125,5 @@ ol button{padding:4px 10px}ol .nm{border:0;background:none;text-align:left;justi
 <dialog id="ask-r" aria-labelledby="ask-r-t"><h2 id="ask-r-t">全体をリセットしますか？</h2><div class="row"><button value="set" class="main">設定だけ戻す（動画と文字は残す）</button><button value="all">全部消して最初から</button><button value="">やめる</button></div></dialog>
 <dialog id="ask" aria-labelledby="ask-t"><h2 id="ask-t">動画の音も入れますか？</h2><p class="note">あとから「音」タブで変えられます。</p><div class="row"><button value="on" class="main">音ありで入れる</button><button value="off">音なしで入れる</button><button value="">やめる</button></div></dialog>
 <script type="importmap">{"imports":{"mediabunny":"./vendor/mediabunny.min.mjs"}}</script>
-<script type="module" src="./app.js?v=28502f90"></script>
+<script type="module" src="./app.js?v=0dec6dc2"></script>
 </body></html>
