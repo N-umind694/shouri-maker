@@ -105,7 +105,7 @@ function cur() { return S.layers.find(l => l.id === sel && l.type === 'ink'); }
 // 決定するまで動画は読み込まない。選んでいる間は、元の動画をそのまま再生して見せる（pend: 決定待ち）
 let pend = false, job = null, picId = 0, picJob = null;
 const cutKey = () => JSON.stringify([S.clips, S.fz, S.fx, S.fy, S.trimL, S.trimR]);
-function decideUI() { $('decide').disabled = !pend; $('decide').textContent = pend ? 'これで決定' : '決定済み'; }
+function decideUI() { if (!pend || tab !== 't-edit') $('tap').hidden = true; $('decide').disabled = !pend; $('decide').textContent = pend ? 'これで決定' : '決定済み'; }
 function mark() { if (!S.clips) return; pend = true; R.n = S.clips.reduce((t, c) => t + nf(c), 0); $('seek').max = R.total() - 1; useText(); decideUI(); playPart(500); }
 function settle() {                                              // 決定。ここで1回だけ読み込む。できたら true
   if (!pend) return Promise.resolve(true);
@@ -158,7 +158,7 @@ for (const k of ['glow', 'showUI']) $(k).onchange = e => { S[k] = e.target.check
 async function put(k, blob, name, user, sound) {
   const old = B[k], keep = JSON.stringify(S); B[k] = { blob, name };
   try {
-    if (k === 'motion') { if (user) { Object.assign(S, { trimL: 0, trimR: 0, clips: null, fz: 100, fx: 50, fy: 50, mo: !!sound, duck: true }); needle = 0; } if (user) await openNew(); else await loadMotion(); if (user) { sub.edit = 'use'; show('t-edit'); say(sndErr); playPart(); } }
+    if (k === 'motion') { if (user) { stopPlay(); stopSrc(); Object.assign(S, { trimL: 0, trimR: 0, clips: null, fz: 100, fx: 50, fy: 50, mo: !!sound, duck: true }); needle = 0; } if (user) await openNew(); else await loadMotion(); if (user) { sub.edit = 'use'; show('t-edit'); say(sndErr); playPart(); } }
     else if (k === 'left' || k === 'right') { A[k] = await img(blob); if (user) { S[k] = { z: 1, x: 50, y: 50 }; seek(R.total() - 1); } changed('icon'); }
     else { A[k] = await decodeAudio(blob); balance(); }
   } catch (e) {
@@ -269,7 +269,7 @@ const nf = c => Math.max(1, Math.round((c.b - c.a) / c.sp * FPS)), clip = () => 
 const newClip = (a, b, sp = 1) => ({ id: Math.random().toString(36).slice(2, 8), a, b, sp });
 const plan = (m, n) => S.clips.flatMap(c => Array.from({ length: nf(c) }, (_, i) => m.first + Math.min(c.a + (i + .25) * c.sp / FPS, c.b - F * .5, srcEnd - .001))).slice(0, n);
 async function openNew() {                                       // 選んだ直後。長さだけ調べて、読み込みは決定まで待つ
-  loadId++; sndId++; stopPlay(); const m = await openMotion(); srcEnd = m.end - m.first; S.clips = [newClip(0, srcEnd > 5.65 ? 5 : srcEnd)]; csel = S.clips[0].id; fitDur(); last = JSON.stringify(S); delete A.mo; sndErr = ''; openStrip(); mark(); picId++; picJob = null;
+  loadId++; sndId++; stopPlay(); looping = true; $('tap').hidden = true; const m = await openMotion(); srcEnd = m.end - m.first; S.clips = [newClip(0, srcEnd > 5.65 ? 5 : srcEnd)]; csel = S.clips[0].id; fitDur(); last = JSON.stringify(S); delete A.mo; sndErr = ''; openStrip(); mark(); picId++; picJob = null;
   const v = vid.v, ok = v.readyState > 0 || await limit(new Promise((y, n) => { v.addEventListener('loadedmetadata', () => y(v.videoWidth > 0), { once: true }); v.addEventListener('error', () => y(false), { once: true }); }), 8000).catch(() => false);
   if (!ok) { pop(0); try { await loadMotion(); } finally { pop(null); } return; }   // 再生用に開けない動画は、先に読み込む
   work(); $('go').disabled = $('play').disabled = false; picJob = stripPics(m);
@@ -353,7 +353,7 @@ function playPart(ms = 0) {                                      // 指が離れ
 }
 const frame = () => new Promise(ok => requestAnimationFrame(ok));
 async function startLoop() {
-  if (!pend || !vid || busy || job || tab !== 't-edit' || document.hidden) return; stopPlay(); stopSrc(); const me = lp = {}, my = vid, v = my.v; my.on = true; $('play').textContent = '停止';
+  if (!pend || !vid || busy || job || tab !== 't-edit' || document.hidden) return; stopPlay(); stopSrc(); $('tap').hidden = true; const me = lp = {}, my = vid, v = my.v; my.on = true; $('play').textContent = '停止';
   try {
     while (lp === me) {
       const hit = R.hit() - lead(), from = edge === 'last' ? Math.max(0, hit - 45) : 0; let k = 0;
@@ -370,7 +370,7 @@ async function startLoop() {
       srcView = false; const p0 = performance.now(), end = Math.min(R.total(), R.hit() + 75);
       while (lp === me) { const i = hit + Math.floor((performance.now() - p0) / 1000 * FPS); if (i >= end) break; pos = i; paintView(); await frame(); }
     }
-  } catch (e) { if (lp === me) stopSrc(); }                       // 省電力などで勝手に再生できないときは、「再生」を押してもらう
+  } catch (e) { if (lp !== me) return; stopSrc(); if (e.name === 'NotAllowedError') $('tap').hidden = false; }   // 低電力モードなどで断られたら、押して再生してもらう
 }
 function stopSrc() { clearTimeout(lt); if (!lp) return; lp = null; $('play').textContent = '再生'; if (!vid) return; vid.on = false; vid.v.pause(); goNeedle(edgeT()); }
 all('#edge button').forEach(b => b.onclick = () => { edge = b.dataset.v; stopPlay(); stopSrc(); sync(); goNeedle(edgeT()); playPart(500); });
@@ -382,7 +382,7 @@ function paintView() {
   $('time').textContent = (pos / FPS).toFixed(2) + '秒'; $('seek').value = pos;
   vx.setTransform(1, 0, 0, 1, 0, 0); if (!R.base) return;
   if (tab === 't-edit' && srcView && !playing && vid?.v.readyState >= 2) {
-    const v = vid.v; paint(vx, { displayWidth: v.videoWidth, displayHeight: v.videoHeight, draw: (x, ...a) => x.drawImage(v, ...a) }, 960, 540); $('time').textContent = lp ? '音なし' : '元動画'; if (pend && !lp && edge === 'last' && sub.edit !== 'split' && needle >= S.clips.at(-1).b - F * 1.5 && needle <= S.clips.at(-1).b) { vx.save(); vx.scale(960 / W, 540 / H); R.inks(vx); vx.restore(); } if (sub.edit === 'frame' && !moved) cross(); return;
+    const v = vid.v; paint(vx, { displayWidth: v.videoWidth, displayHeight: v.videoHeight, draw: (x, ...a) => x.drawImage(v, ...a) }, 960, 540); $('time').textContent = lp ? '音なし' : '元動画'; if (pend && !lp && S.clips && edge === 'last' && sub.edit !== 'split' && needle >= S.clips.at(-1).b - F * 1.5 && needle <= S.clips.at(-1).b) { vx.save(); vx.scale(960 / W, 540 / H); R.inks(vx); vx.restore(); } if (sub.edit === 'frame' && !moved) cross(); return;
   }
   if (lp) $('time').textContent = '音なし';
   scr ||= canvas(); const x = scr.getContext('2d'); R.drawFrame(x, pos, B.motion ? frames[Math.min(pos, frames.length - 1)] : PLAIN); vx.drawImage(scr, 0, 0, 960, 540);
@@ -393,12 +393,14 @@ function cross() {                                               // 指で動か
 }
 let scr;
 function seek(i) { pos = Math.max(0, Math.min(R.total() - 1, Math.round(i))); draw(); }
-$('seek').oninput = e => { stopPlay(); stopSrc(); if (pend && tab === 't-edit') return seekPend(+e.target.value); srcView = false; seek(+e.target.value); };
+$('seek').oninput = e => { $('tap').hidden = true; stopPlay(); stopSrc(); if (pend && tab === 't-edit') return seekPend(+e.target.value); srcView = false; seek(+e.target.value); };
 const parts = () => [['mo', S.volM, 0], ['bgm', S.volB, 0], ['voice', S.volV, S.voiceAt], ['se', S.volE, 0]].filter(p => A[p[0]] && p[1] > 0);
 function play1(c, dest, from, at) { for (const [k, v, t] of parts()) { const s = c.createBufferSource(), g = c.createGain(); s.buffer = A[k]; g.gain.value = v / 100; s.connect(g).connect(dest); if (c === actx) (play1.g ||= {})[k] = g; const o = from - t; if (o < A[k].duration) s.start(at + Math.max(0, -o), Math.max(0, o)); (play1.on ||= []).push(s); } }
 let primed = null;
+function tapLoop() { looping = true; if (vid) vid.v.play().then(() => { if (!lp) vid?.v.pause(); }, () => { }); startLoop(); }   // 押した瞬間に再生の許しをもらう。低電力モードでも流れる
+$('tap').onclick = tapLoop;
 $('play').onclick = () => {
-  if (lp) { looping = false; return stopSrc(); } if (playing) return stopPlay(); if (pend) { looping = true; return startLoop(); }
+  if (lp) { looping = false; return stopSrc(); } if (playing) return stopPlay(); if (pend) return tapLoop();
   if (pos >= R.total() - 1) pos = 0; run(R.total());
 };
 function peek() { if (busy || $('play').disabled) return; stopPlay(); stopSrc(); pos = Math.max(0, R.hit() - 18 - (S.tr === 'fade' ? Math.round(S.fadeLen * FPS) : 0)); run(Math.min(R.total(), R.hit() + 66)); }   // 切り替わりの前後だけ再生

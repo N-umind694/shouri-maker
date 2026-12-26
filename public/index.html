@@ -23,7 +23,7 @@ dialog{border:1px solid var(--ink);background:var(--bg);color:var(--ink);padding
 #flow{display:flex;margin:8px 0 12px;font-weight:700;font-size:14px;min-height:54px}#flow>span{display:flex;align-items:center;gap:8px;padding:6px 8px;min-width:0}#fl-v{background:var(--red);color:#fff;flex:1 1 0}#fl-r{border:1px solid var(--ink);border-left:0}#fl-r canvas{width:72px;height:auto;flex:none}
 label.r:has(input:disabled){opacity:.35}
 .row.end{margin-top:24px;justify-content:flex-end}
-#edge{margin:0 0 10px}#edge[hidden]{display:none}#edge button{flex:1 1 0;justify-content:center;padding-inline:4px}#decide{width:100%;justify-content:center;margin:10px 0 14px}
+#edge{margin:0 0 10px}#edge[hidden]{display:none}#edge button{flex:1 1 0;justify-content:center;padding-inline:4px}#scr{position:relative}#tap{position:absolute;inset:0;width:100%;height:100%;border:0;background:rgba(20,16,17,.62);color:#fff;flex-direction:column;gap:6px;justify-content:center;text-align:center;font-size:16px}#tap[hidden]{display:none}#tap span{font-size:44px;line-height:1}#tap small{font-size:13px;font-weight:400}#decide{width:100%;justify-content:center;margin:10px 0 14px}
 #tones{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:0 0 14px}#tones button,#tones .file{min-width:0;padding:4px;font-size:13px}#tones button[aria-label]{background:var(--c);border-color:var(--c)}#tones button[aria-label][aria-pressed=true],#tones .on{outline:3px solid var(--ink);outline-offset:2px}#tones .on{box-shadow:inset 0 -8px var(--c)}
 label.r .back{border:0;background:none;padding:0;min-width:0;width:36px;height:44px;min-height:44px;font-size:22px;line-height:1;color:var(--red);justify-content:center}
 #pop{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(20,16,17,.6)}#pop[hidden]{display:none}#pop>div{display:grid;gap:10px;justify-items:center;width:min(280px,calc(100% - 48px));padding:22px 20px;background:var(--bg);color:var(--ink);border:1px solid var(--ink)}#pop span{font-size:52px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums}#pop progress{appearance:none;-webkit-appearance:none;width:100%;height:10px;border:0;border-radius:0;background:var(--line)}#pop progress::-webkit-progress-bar{background:var(--line);border-radius:0}#pop progress::-webkit-progress-value{background:var(--red);border-radius:0}#pop progress::-moz-progress-bar{background:var(--red);border-radius:0}
@@ -44,7 +44,7 @@ header button{background:#fff;border-color:#fff;color:#be0f22}
 <header><h1>勝利演出メーカー</h1><button id="go" disabled>動画を書き出す</button></header>
 <div class="wrap">
 <div id="stage">
-  <canvas id="view" width="960" height="540" aria-label="プレビュー"></canvas>
+  <div id="scr"><canvas id="view" width="960" height="540" aria-label="プレビュー"></canvas><button id="tap" hidden><span aria-hidden="true">▶</span>押すと再生します<small>低電力モードなどのため、<br>自動再生がオフになっています</small></button></div>
   <div class="play"><button id="play" disabled>再生</button><input type="range" id="seek" min="0" max="239" value="239" aria-label="再生位置"><output id="time">0.00秒</output><button id="undo" disabled>戻す</button></div>
   <p id="msg" role="status" hidden></p>
 </div>
@@ -124,5 +124,5 @@ ol button{padding:4px 10px}ol .nm{border:0;background:none;text-align:left;justi
 <dialog id="ask-r" aria-labelledby="ask-r-t"><h2 id="ask-r-t">全体をリセットしますか？</h2><div class="row"><button value="set" class="main">設定だけ戻す（動画と文字は残す）</button><button value="all">全部消して最初から</button><button value="">やめる</button></div></dialog>
 <dialog id="ask" aria-labelledby="ask-t"><h2 id="ask-t">動画の音も入れますか？</h2><p class="note">あとから「音」タブで変えられます。</p><div class="row"><button value="on" class="main">音ありで入れる</button><button value="off">音なしで入れる</button><button value="">やめる</button></div></dialog>
 <script type="importmap">{"imports":{"mediabunny":"./vendor/mediabunny.min.mjs"}}</script>
-<script type="module" src="./app.js?v=96853d32"></script>
+<script type="module" src="./app.js?v=28502f90"></script>
 </body></html>
