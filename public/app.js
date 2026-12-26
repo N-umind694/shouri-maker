@@ -63,6 +63,17 @@ const Rs = {
   'v-se': [range('volE', '音量', 0, 200, 5, '%', 'snd')]
 };
 for (const k of ['left', 'right']) Rs['c-' + k] = [range('z', '拡大', 1, 5, .02, '倍', 'icon', () => S[k]), range('x', '横', 0, 100, .5, '%', 'icon', () => S[k]), range('y', '縦', 0, 100, .5, '%', 'icon', () => S[k])];
+// 項目ごとの「元に戻す」。変えた項目の横にだけ ↺ を出し、確認してから戻す
+const BASE = START(), LAYER = layer('', 'all');
+const first = r => r.k === 'len' ? (srcEnd > 5.65 ? 5 : srcEnd) : r.k === 'sp' ? 1 : r.get === cur ? LAYER[r.k] : r.get() === place ? 0 : /^c-(left|right)/.test(r.el.id) ? BASE.left[r.k] : BASE[r.k];
+const differs = (r, t) => r.k === 'at' || r.el.disabled ? false : r.k === 'volM' ? !S.duck : Math.abs(t[r.k] - first(r)) > (r.k === 'len' ? .04 : .001);
+async function sure(text) { $('ask-i-t').textContent = text; return await ask('ask-i') === 'yes'; }
+async function undoOne(r) {
+  if (busy) return; stopPlay(); stopSrc(); const v = first(r), to = r.k === 'volM' ? '自動の大きさ' : +v.toFixed(2) + r.unit; if (!await sure(`${r.name}を${to}に戻しますか？`)) return;
+  if (r.k === 'volM') { S.duck = true; balance(); sync(); return changed('snd'); }
+  const t = r.get(); if (!t) return; t[r.k] = v; r.put(); if (r.k === 'len') playPart();
+}
+$('unsplit').onclick = async () => { if (busy) return; stopPlay(); stopSrc(); if (!await sure('分ける前の状態に戻しますか？')) return; S.clips = [newClip(0, srcEnd > 5.65 ? 5 : srcEnd)]; csel = S.clips[0].id; cutAt.at = .5; edited(); showCut(); };
 const cutAt = { at: .5 };
 // 位置のバーは、右・下に動かすと絵も右・下に動く。中央が0
 const place = { get x() { return Math.round((S.fx - 50) * 2 * Math.sign(gap[0])); }, set x(v) { S.fx = 50 + v / 2 * Math.sign(gap[0]); }, get y() { return Math.round((S.fy - 50) * 2 * Math.sign(gap[1])); }, set y(v) { S.fy = 50 + v / 2 * Math.sign(gap[1]); } };
@@ -70,10 +81,11 @@ const len = { get len() { const c = clip(); return c ? c.b - c.a : 5; }, set len
 function cur() { return S.layers.find(l => l.id === sel && l.type === 'ink'); }
 let mt; function reload() { stale = true; clearTimeout(mt); mt = setTimeout(() => loadMotion().catch(() => { }), 500); changed('x'); }
 for (const [box, list] of Object.entries(Rs)) for (const r of list) {
-  const l = document.createElement('label'); l.className = 'r'; l.innerHTML = `<span>${r.name}</span><input type="range" id="${box}-${r.k}" min="${r.min}" max="${r.max}" step="${r.step}"><output></output>`; $(box).append(l);
-  r.el = l.children[1]; r.o = l.children[2];
-  r.show = () => { const t = r.get(); if (!t) return; r.el.value = t[r.k]; r.o.textContent = +(+t[r.k]).toFixed(2) + r.unit; };
-  r.el.oninput = () => { const t = r.get(); if (!t) return; t[r.k] = +r.el.value; r.show(); if (r.what === 'motion' || r.what === 'dur') { reload(); if (r.k === 'sp') clipList(); } else if (r.what === 'len') setLen(len.v); else if (r.what === 'at') showCut(); else if (r.what === 'frame') { moved = true; framed(); } else if (r.what === 'snd') volume(r.k); else changed(r.what); };
+  const l = document.createElement('label'); l.className = 'r'; l.innerHTML = `<span>${r.name}</span><input type="range" id="${box}-${r.k}" min="${r.min}" max="${r.max}" step="${r.step}"><output></output><button type="button" class="back" aria-label="${r.name}を元に戻す">↺</button>`; $(box).append(l);
+  r.el = l.children[1]; r.o = l.children[2]; r.back = l.children[3]; r.back.onclick = e => { e.preventDefault(); undoOne(r); };
+  r.show = () => { const t = r.get(); if (!t) return; r.el.value = t[r.k]; r.o.textContent = +(+t[r.k]).toFixed(2) + r.unit; r.back.style.visibility = differs(r, t) ? 'visible' : 'hidden'; };
+  r.el.oninput = () => { const t = r.get(); if (!t) return; t[r.k] = +r.el.value; r.put(); };
+  r.put = () => { r.show(); if (r.what === 'motion' || r.what === 'dur') { reload(); if (r.k === 'sp') clipList(); } else if (r.what === 'len') { setLen(len.v); r.show(); } else if (r.what === 'at') showCut(); else if (r.what === 'frame') { moved = true; framed(); } else if (r.what === 'snd') volume(r.k); else changed(r.what); };
 }
 // 冒頭の大きい文字は A〜Z の大文字だけ用意している。小文字と全角は直し、それ以外は入れない
 const caps = t => t.normalize('NFKC').toUpperCase().replace(/[^A-Z ]/g, '');
@@ -158,10 +170,10 @@ function loud(b, sec) {                                          // 聞こえて
 }
 // BGMの半分の大きさを上限に、動画の音を下げる。もともと小さい音は上げない
 function balance() { if (!S.duck || !A.mo) return; const m = loud(A.mo, 60), b = A.bgm ? loud(A.bgm, R.hit() / FPS) * S.volB / 100 : 0; S.volM = !m || !b ? 100 : Math.max(1, Math.min(100, Math.round(50 * b / m))); Rs['v-mo'][0].show(); live(); }
-function volume(k) { if (k === 'volM') { S.duck = false; $('duck').checked = false; } if (k === 'volB') balance(); live(); changed('snd'); }
+function volume(k) { if (k === 'volM') { S.duck = false; $('duck').checked = false; } if (k === 'volB') balance(); live(); Rs['v-mo'][0].show(); changed('snd'); }
 function live() { for (const [k, v] of [['mo', S.volM], ['bgm', S.volB], ['voice', S.volV], ['se', S.volE]]) if (play1.g?.[k]) play1.g[k].gain.value = v / 100; }   // 再生中なら、その場で音量に反映する
 all('#mo button').forEach(b => b.onclick = async () => { const v = b.dataset.v === 'on'; if (v === S.mo) return; stopPlay(); S.mo = v; sync(); changed('snd'); await loadSound(); });
-$('duck').onchange = e => { S.duck = e.target.checked; balance(); changed('snd'); };
+$('duck').onchange = e => { S.duck = e.target.checked; balance(); Rs['v-mo'][0].show(); changed('snd'); };
 
 async function openMotion() {
   const input = new MB.Input({ source: new MB.BlobSource(B.motion.blob), formats: MB.ALL_FORMATS }), t = await input.getPrimaryVideoTrack().catch(() => null);
@@ -259,7 +271,7 @@ all('.seg button').forEach(b => b.onclick = () => {
 });
 $('e-split').onclick = () => { stopSrc(); const c = clip(), t = cutT(); if (t <= c.a || t >= c.b) return; const n = newClip(t, c.b, c.sp); c.b = t; S.clips.splice(S.clips.indexOf(c) + 1, 0, n); csel = n.id; cutAt.at = .5; edited(); };
 function clipList() {
-  if (!S.clips) return; csel = clip().id; const ol = $('clips'); ol.textContent = '';
+  if (!S.clips) return; $('unsplit').hidden = S.clips.length < 2; csel = clip().id; const ol = $('clips'); ol.textContent = '';
   S.clips.forEach((c, i) => {
     const li = document.createElement('li'); li.className = c.id === csel ? 'sel' : ''; li.innerHTML = '<canvas width="128" height="72"></canvas><button class="nm"></button><button>↑</button><button>↓</button><button>削除</button>'; const [cv, nm, up, dn, del] = li.children, L = `${i + 1}つ目`;
     nm.textContent = `${c.a.toFixed(1)}〜${c.b.toFixed(1)}秒${c.sp !== 1 ? `・${c.sp}倍速` : ''}`; up.ariaLabel = L + 'を前へ'; dn.ariaLabel = L + 'を後ろへ'; del.ariaLabel = L + 'を削除'; up.disabled = !i; dn.disabled = i === S.clips.length - 1; del.disabled = S.clips.length < 2;

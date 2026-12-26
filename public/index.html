@@ -22,6 +22,7 @@ dialog{border:1px solid var(--ink);background:var(--bg);color:var(--ink);padding
 .seg{display:flex;margin:0 0 16px;border-bottom:1px solid var(--line)}#usebox .seg{margin-top:14px}.seg button{flex:1 1 auto;border:0;border-bottom:3px solid transparent;padding:8px 4px;font-size:14px;white-space:nowrap;color:var(--sub)}.seg button[aria-pressed=true]{background:none;color:var(--ink);border-bottom-color:var(--red)}
 #flow{display:flex;margin:8px 0 12px;font-weight:700;font-size:14px;min-height:54px}#flow>span{display:flex;align-items:center;gap:8px;padding:6px 8px;min-width:0}#fl-v{background:var(--red);color:#fff;flex:1 1 0}#fl-r{border:1px solid var(--ink);border-left:0}#fl-r canvas{width:72px;height:auto;flex:none}
 label.r:has(input:disabled){opacity:.35}
+label.r .back{border:0;background:none;padding:0;min-width:0;width:36px;height:44px;min-height:44px;font-size:22px;line-height:1;color:var(--red);justify-content:center}
 #pop{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(20,16,17,.6)}#pop[hidden]{display:none}#pop>div{display:grid;gap:10px;justify-items:center;width:min(280px,calc(100% - 48px));padding:22px 20px;background:var(--bg);color:var(--ink);border:1px solid var(--ink)}#pop span{font-size:52px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums}#pop progress{appearance:none;-webkit-appearance:none;width:100%;height:10px;border:0;border-radius:0;background:var(--line)}#pop progress::-webkit-progress-bar{background:var(--line);border-radius:0}#pop progress::-webkit-progress-value{background:var(--red);border-radius:0}#pop progress::-moz-progress-bar{background:var(--red);border-radius:0}
 </style></head><body>
 <style>
@@ -51,7 +52,7 @@ nav button[aria-selected=true]{background:var(--red);color:#fff}
 section{padding-top:18px}h2{font-size:19px;line-height:1.3;margin:0 0 6px}h3{font-size:16px;margin:22px 0 6px}
 p{margin:0 0 12px}.note{color:var(--sub);font-size:14px}
 label.t{display:block;margin:0 0 12px;font-weight:700;font-size:14px}label.t input,select{display:block;width:100%;margin-top:4px;font-family:inherit;font-size:16px;font-weight:400;line-height:1.4;padding:9px 10px;border:1px solid var(--line);background:var(--field);color:var(--ink);min-height:44px}
-label.r{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3.6em;gap:10px;align-items:center;min-height:44px;font-size:14px}label.r output{text-align:right;font:700 17px "Barlow Condensed",sans-serif}
+label.r{display:grid;grid-template-columns:6.5em minmax(0,1fr) 3.4em 36px;gap:8px;align-items:center;min-height:44px;font-size:14px}label.r output{text-align:right;font:700 17px "Barlow Condensed",sans-serif}
 input[type=range]{accent-color:var(--red);height:32px;width:100%;margin:0}
 label.c{display:flex;gap:10px;align-items:center;min-height:44px}label.c input{width:22px;height:22px;accent-color:var(--red);margin:0}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -76,7 +77,7 @@ ol button{padding:4px 10px}ol .nm{border:0;background:none;text-align:left;justi
   <canvas id="strip" role="slider" tabindex="0" aria-label="使うところ"></canvas>
   <div data-panel="edit:use"><div id="flow"><span id="fl-v"></span><span id="fl-r"><canvas width="160" height="90"></canvas><b></b></span></div><div id="c-len"></div></div>
   <div data-panel="edit:frame"><div class="row"><button id="f-full">画面いっぱい</button><button id="f-all">全体を入れる</button></div><div id="c-frame"></div></div>
-  <div data-panel="edit:split"><div id="c-split"></div><div class="row"><button id="e-split">この位置で分ける</button></div><ol id="clips"></ol><div id="c-clip"></div></div></div></section>
+  <div data-panel="edit:split"><div id="c-split"></div><div class="row"><button id="e-split">この位置で分ける</button><button id="unsplit" hidden>↺ 分ける前に戻す</button></div><ol id="clips"></ol><div id="c-clip"></div></div></div></section>
 
 <section id="t-text" hidden><div class="seg" data-seg="text"><button data-p="name">名前・セリフ</button><button data-p="win">勝敗</button><button data-p="icon">アイコン</button></div>
   <div data-panel="text:name"><div id="c-text"></div><div id="c-title"></div></div>
@@ -106,14 +107,15 @@ ol button{padding:4px 10px}ol .nm{border:0;background:none;text-align:left;justi
   <label class="c"><input type="checkbox" id="showUI">結果画面のメニューとスコアを出す</label>
   <details><summary>最後の絵を画像で保存する</summary><div class="row"><button id="s-frame">最後の絵（PNG）</button></div></details>
   <details><summary>動画の端の黒い線を削る</summary><div id="c-trim"></div></details>
+  <div class="row" style="margin-top:22px"><button id="reset">全体をリセット</button></div>
   <p style="margin:28px 0 0;font-size:13px;text-align:right"><a href="./LICENSES.txt" style="color:var(--sub);text-decoration:none">ライセンス</a></p></section>
 
-<div class="row" style="margin-top:28px;justify-content:flex-end"><button id="reset">リセット</button></div>
 <section id="out" hidden><h2>完成した動画</h2><video id="res" controls playsinline style="width:100%;background:#222"></video><p class="note" id="info"></p><div class="row"><button id="save" class="main">MP4を保存</button></div></section>
 </main></div>
 <div id="pop" role="status" hidden><div><b>動画を読み込み中</b><span id="pop-n">0%</span><progress id="pop-b" max="100" value="0" aria-label="読み込み"></progress></div></div>
-<dialog id="ask-r" aria-labelledby="ask-r-t"><h2 id="ask-r-t">リセットしますか？</h2><div class="row"><button value="set" class="main">設定だけ戻す（動画と文字は残す）</button><button value="all">全部消して最初から</button><button value="">やめる</button></div></dialog>
+<dialog id="ask-i" aria-labelledby="ask-i-t"><h2 id="ask-i-t"></h2><div class="row"><button value="yes" class="main">戻す</button><button value="">やめる</button></div></dialog>
+<dialog id="ask-r" aria-labelledby="ask-r-t"><h2 id="ask-r-t">全体をリセットしますか？</h2><div class="row"><button value="set" class="main">設定だけ戻す（動画と文字は残す）</button><button value="all">全部消して最初から</button><button value="">やめる</button></div></dialog>
 <dialog id="ask" aria-labelledby="ask-t"><h2 id="ask-t">動画の音も入れますか？</h2><p class="note">あとから「音」タブで変えられます。</p><div class="row"><button value="on" class="main">音ありで入れる</button><button value="off">音なしで入れる</button><button value="">やめる</button></div></dialog>
 <script type="importmap">{"imports":{"mediabunny":"./vendor/mediabunny.min.mjs"}}</script>
-<script type="module" src="./app.js?v=9a15c88e"></script>
+<script type="module" src="./app.js?v=15320ed8"></script>
 </body></html>
