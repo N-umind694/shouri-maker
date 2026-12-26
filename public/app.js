@@ -1,5 +1,5 @@
 import * as MB from './vendor/mediabunny.min.mjs';
-import { Renderer, W, H, FPS, HIT, canvas } from './render.js?v=a389e99b';
+import { Renderer, W, H, FPS, HIT, canvas } from './render.js?v=d1447d8e';
 const $ = id => document.getElementById(id), all = q => [...document.querySelectorAll(q)];
 const view = $('view'), vx = view.getContext('2d'), R = new Renderer();
 const layer = (src, range, o = {}) => ({ id: Math.random().toString(36).slice(2, 8), type: 'ink', src, range, on: true, x: 0, y: 0, s: 100, r: 0, o: 100, fh: false, fv: false, ...o });
@@ -32,7 +32,7 @@ function changed(what = 'pic') {
   clearTimeout(ht); if (!drag && !hold) ht = setTimeout(commit, 350); store(); draw();
 }
 function commit() { const j = JSON.stringify(S); if (j !== last) { hist.push(last); if (hist.length > 60) hist.shift(); last = j; $('undo').disabled = false; } }
-$('undo').onclick = async () => { commit(); if (!hist.length) return; const a = S; last = hist.pop(); S = R.S = JSON.parse(last); $('undo').disabled = !hist.length; R.dirty(); sync(); store(); if (['dur', 'trimL', 'trimR', 'clips', 'fz', 'fx', 'fy'].some(k => JSON.stringify(a[k]) !== JSON.stringify(S[k]))) { if (tab === 't-edit' && B.motion) { mark(); clipList(); bars(); goNeedle(clip().a); } else await loadMotion(); } else if (a.mo !== S.mo) await loadSound(); draw(); };
+$('undo').onclick = async () => { commit(); if (!hist.length) return; const a = S; last = hist.pop(); S = R.S = JSON.parse(last); $('undo').disabled = !hist.length; R.dirty(); sync(); store(); if (['dur', 'trimL', 'trimR', 'clips', 'fz', 'fx', 'fy'].some(k => JSON.stringify(a[k]) !== JSON.stringify(S[k]))) { if (tab === 't-edit' && B.motion) { mark(); clipList(); bars(); goNeedle(edgeT()); } else await loadMotion(); } else if (a.mo !== S.mo) await loadSound(); draw(); };
 
 // ---- 素材を選ぶ欄 ----
 const SRC = [['motion', '勝利モーション動画', 'video/*'], ['left', '左のアイコン', 'image/*'], ['right', '右のアイコン', 'image/*']], SND = [['bgm', 'BGM'], ['voice', '声'], ['se', '効果音']];
@@ -68,7 +68,7 @@ for (const k of ['left', 'right']) Rs['c-' + k] = [range('z', '拡大', 1, 5, .0
 const BASE = START(), LAYER = layer('', 'all');
 const first = r => r.k === 'len' ? (srcEnd > 5.65 ? 5 : srcEnd) : r.k === 'sp' ? 1 : r.get === cur ? LAYER[r.k] : r.get() === place ? 0 : /^c-(left|right)/.test(r.el.id) ? BASE.left[r.k] : BASE[r.k];
 const differs = (r, t) => r.k === 'at' || r.el.disabled ? false : r.k === 'volM' ? !S.duck : Math.abs(t[r.k] - first(r)) > (r.k === 'len' ? .04 : .001);
-async function sure(text) { $('ask-i-t').textContent = text; return await ask('ask-i') === 'yes'; }
+async function sure(text) { $('ask-i-t').textContent = text; const y = await ask('ask-i') === 'yes'; if (!y) playPart(); return y; }
 async function undoOne(r) {
   if (busy) return; stopPlay(); stopSrc(); const v = first(r), to = r.k === 'volM' ? '自動の大きさ' : +v.toFixed(2) + r.unit; if (!await sure(`${r.name}を${to}に戻しますか？`)) return;
   if (r.k === 'volM') { S.duck = true; balance(); sync(); return changed('snd'); }
@@ -79,7 +79,7 @@ function joinAll(sp) { const a = Math.min(...S.clips.map(c => c.a)), b = Math.ma
 // 画面ごとの「この項目をリセット」。入れた動画・画像・音は消さない
 const back = (...k) => k.forEach(q => { S[q] = JSON.parse(JSON.stringify(BASE[q])); });
 const SEC = {
-  'edit:use': ['使うところ', () => { const c = clip(), n = srcEnd > 5.65 ? 5 : srcEnd; c.a = 0; c.b = n; edited(); goNeedle(0); playPart(); }],
+  'edit:use': ['使うところ', () => { const c = clip(), n = srcEnd > 5.65 ? 5 : srcEnd; c.a = 0; c.b = n; edited(); goNeedle(edgeT()); }],
   'edit:frame': ['画角', () => { back('fz', 'fx', 'fy'); framed(); }],
   'edit:split': ['分ける・速さ', () => { joinAll(1); edited(); showCut(); }],
   'text:name': ['名前・セリフ', () => back('name', 'call', 'l1', 'l2', 'titleEnd'), '打った文字も消えます。'],
@@ -103,10 +103,10 @@ const place = { get x() { return Math.round((S.fx - 50) * 2 * Math.sign(gap[0]))
 const len = { get len() { const c = clip(); return c ? c.b - c.a : 5; }, set len(v) { len.v = v; } };
 function cur() { return S.layers.find(l => l.id === sel && l.type === 'ink'); }
 // 決定するまで動画は読み込まない。選んでいる間は、元の動画をそのまま再生して見せる（pend: 決定待ち）
-let pend = false, job = null, tryId = 0, picId = 0, picJob = null;
+let pend = false, job = null, picId = 0, picJob = null;
 const cutKey = () => JSON.stringify([S.clips, S.fz, S.fx, S.fy, S.trimL, S.trimR]);
 function decideUI() { $('decide').disabled = !pend; $('decide').textContent = pend ? 'これで決定' : '決定済み'; }
-function mark() { if (!S.clips) return; pend = true; R.n = S.clips.reduce((t, c) => t + nf(c), 0); $('seek').max = R.total() - 1; useText(); decideUI(); }
+function mark() { if (!S.clips) return; pend = true; R.n = S.clips.reduce((t, c) => t + nf(c), 0); $('seek').max = R.total() - 1; useText(); decideUI(); playPart(500); }
 function settle() {                                              // 決定。ここで1回だけ読み込む。できたら true
   if (!pend) return Promise.resolve(true);
   return job ||= (async () => {
@@ -120,12 +120,14 @@ async function still() {                                         // 再生用の
   if (k !== cutKey() || me !== vid || !pend) return false;
   const q = { displayWidth: v.videoWidth, displayHeight: v.videoHeight, draw: (x, ...a) => x.drawImage(v, ...a) }, l = canvas(), c = canvas(480, 270); paint(l.getContext('2d'), q, W, H); paint(c.getContext('2d'), q, 480, 270); R.setLast(l); frames = [c]; me.key = k; mini(); return true;
 }
-async function tryEnd() { const id = ++tryId; if (await still() && id === tryId) playEnd(); }
 function seekPend(i) {                                           // 決定前でも、上のバーで好きな所を見られる
-  pos = i; let k = i; if (i >= R.hit()) { const id = ++tryId; still().then(ok => { if (ok && id === tryId) { srcView = false; draw(); } }); return; }
+  pos = i; let k = i; if (i >= R.hit()) { still().then(ok => { if (ok && pos === i && !lp) { srcView = false; draw(); } }); return; }
   for (const c of S.clips) { const n = nf(c); if (k < n) return goNeedle(c.a + k * c.sp / FPS); k -= n; }
 }
-$('decide').onclick = async () => { if (busy || !await settle()) return; srcView = false; seek(0); };
+$('decide').onclick = async () => {                              // 決定したら、できあがりを音つきで1回流す
+  if (busy) return; stopSrc(); primed = freshAudio(); primed.resume().catch(() => { });   // iPhoneは、押した瞬間に音の準備をしておかないと鳴らない
+  if (!await settle()) { primed = null; return; } pos = 0; run(R.total());
+};
 let mt; function reload() { if (tab === 't-edit') { mark(); return changed('x'); } stale = true; clearTimeout(mt); mt = setTimeout(() => loadMotion().catch(() => { }), 500); changed('x'); }
 for (const [box, list] of Object.entries(Rs)) for (const r of list) {
   const l = document.createElement('label'); l.className = 'r'; l.innerHTML = `<span>${r.name}</span><input type="range" id="${box}-${r.k}" min="${r.min}" max="${r.max}" step="${r.step}"><output></output><button type="button" class="back" aria-label="${r.name}を元に戻す">↺</button>`; $(box).append(l);
@@ -257,7 +259,7 @@ function paint(x, s, w, h) {
 }
 function thumb(x, s) { const k = Math.max(128 / s.displayWidth, 72 / s.displayHeight), w = s.displayWidth * k, h = s.displayHeight * k; s.draw(x, 0, 0, s.displayWidth, s.displayHeight, (128 - w) / 2, (72 - h) / 2, w, h); }
 function bars() { const v = vid?.v; if (v?.videoWidth) box(v.videoWidth, v.videoHeight, W, H); const [z, x, y] = Rs['c-frame']; z.el.min = Math.floor(fit * 100); x.el.disabled = !gap[0]; y.el.disabled = !gap[1]; Rs['c-frame'].forEach(r => r.show()); $('f-all').hidden = fit > .99; }
-function framed() { stopPlay(); want = false; if (tab === 't-edit') srcView = true; bars(); reload(); }
+function framed() { stopPlay(); stopSrc(); if (tab === 't-edit' && S.clips) { srcView = true; if (Math.abs(needle - edgeT()) > F) goNeedle(edgeT()); } bars(); reload(); }
 function zoomTo(z) { stopSrc(); S.fz = z; S.fx = S.fy = 50; framed(); commit(); }
 $('f-full').onclick = () => zoomTo(100); $('f-all').onclick = () => zoomTo(Math.floor(fit * 100));
 // ---- 動画の編集：使う部分（clips）を並べたものが、演出の前半になる。a・bは元動画の秒 ----
@@ -284,8 +286,8 @@ async function loadMotion() {
       if (s) { const c = canvas(480, 270); paint(c.getContext('2d'), s, 480, 270); fr.push(c); if (i === hit - 1) { const l = canvas(); paint(l.getContext('2d'), s, W, H); R.setLast(l); } s.close(); } else if (fr.length) fr.push(fr[fr.length - 1]);
       if (++i % 5 === 0) { const p = Math.min(99, Math.round(i / hit * 100)); work(`読み込み中 ${p}%`); if (!$('pop').hidden) pop(p); }
     }
-    await loadSound(m); if (id !== loadId) return; frames = fr; work(); $('seek').max = R.total() - 1; if (!vid || oldN === 0 || pos >= R.total()) pos = R.total() - 1; $('go').disabled = $('play').disabled = false; if (tab === 't-edit') clipList(); if (mode() === 'layer') sync(); stale = pend = false; delete vid.key; decideUI(); seek(pos); mini(); if (fresh || thumbs.length < 14) picJob = stripPics(m); if (want) playEnd();
-  } catch (e) { if (id === loadId) { stale = want = false; work(); say(ja(e, NG)); if (frames.length) $('go').disabled = $('play').disabled = false; } throw e; }
+    await loadSound(m); if (id !== loadId) return; frames = fr; work(); $('seek').max = R.total() - 1; if (!vid || oldN === 0 || pos >= R.total()) pos = R.total() - 1; $('go').disabled = $('play').disabled = false; if (tab === 't-edit') clipList(); if (mode() === 'layer') sync(); stale = pend = false; delete vid.key; decideUI(); seek(pos); mini(); if (fresh || thumbs.length < 14) picJob = stripPics(m);
+  } catch (e) { if (id === loadId) { stale = false; work(); say(ja(e, NG)); if (frames.length) $('go').disabled = $('play').disabled = false; } throw e; }
 }
 function mini() { if (!R.last || !S.clips) return; const c = canvas(); R.drawFrame(c.getContext('2d'), R.total() - 1); const x = $('fl-r').firstChild.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, 160, 90); }   // 結果画面の小さな見本
 function openStrip() {                                           // 位置を探すための再生用動画
@@ -305,18 +307,19 @@ function drawStrip() {                                           // 元動画の
   const X = t => sx(t, w), tw = (w - pad * 2) / 14, sw = Math.min(128, 72 * tw / 68); thumbs.forEach((t, i) => x.drawImage(t, (128 - sw) / 2, 0, sw, 72, pad + i * tw, 8, tw + .5, 68));
   x.fillStyle = 'rgba(20,16,17,.72)'; const cs = [...(S.clips || [])].sort((a, b) => a.a - b.a), s = clip(); let p = 0; for (const k of cs) { if (k.a > p) x.fillRect(X(p), 8, X(k.a) - X(p), 68); p = Math.max(p, k.b); } if (p < srcEnd) x.fillRect(X(p), 8, X(srcEnd) - X(p), 68);
   for (const k of cs) if (k !== s) { x.strokeStyle = '#fff'; x.lineWidth = 2; x.strokeRect(X(k.a) + 1, 9, X(k.b) - X(k.a) - 2, 66); }
-  if (s) { x.strokeStyle = '#e0182e'; x.lineWidth = 6; x.strokeRect(X(s.a), 5, Math.max(8, X(s.b) - X(s.a)), h - 10); if (sub.edit === 'use' && srcEnd - (s.b - s.a) > .05) { const m = (X(s.a) + X(s.b)) / 2; x.lineWidth = 3; x.strokeStyle = '#141011'; x.fillStyle = '#fff'; for (const d of [-1, 1]) { x.beginPath(); x.moveTo(m + d * 24, 42); x.lineTo(m + d * 7, 29); x.lineTo(m + d * 7, 55); x.closePath(); x.stroke(); x.fill(); } } }
+  if (s) { x.strokeStyle = '#e0182e'; x.lineWidth = 6; x.strokeRect(X(s.a), 5, Math.max(8, X(s.b) - X(s.a)), h - 10); if (sub.edit === 'use') { x.fillStyle = '#e0182e'; x.fillRect(edge === 'first' ? X(s.a) - 3 : X(s.b) - 11, 5, 14, h - 10); } if (sub.edit === 'use' && srcEnd - (s.b - s.a) > .05) { const m = (X(s.a) + X(s.b)) / 2; x.lineWidth = 3; x.strokeStyle = '#141011'; x.fillStyle = '#fff'; for (const d of [-1, 1]) { x.beginPath(); x.moveTo(m + d * 24, 42); x.lineTo(m + d * 7, 29); x.lineTo(m + d * 7, 55); x.closePath(); x.stroke(); x.fill(); } } }
   if (vid?.on || sub.edit === 'split') { x.fillStyle = '#fff'; x.fillRect(X(needle) - 1.5, 2, 3, h - 4); }
 }
 // 枠を動かす。長さは変わらない
 let grip = null; const stripT = e => { const b = $('strip').getBoundingClientRect(); return (e.clientX - b.left - pad) / (b.width - pad * 2) * srcEnd; };
-function moveTo(a) { const s = clip(), l = s.b - s.a; s.a = Math.max(0, Math.min(srcEnd - l, Math.round(a * FPS) / FPS)); s.b = s.a + l; goNeedle(s.a); useText(); }
+function moveTo(a) { const s = clip(), l = s.b - s.a; s.a = Math.max(0, Math.min(srcEnd - l, Math.round(a * FPS) / FPS)); s.b = s.a + l; goNeedle(edgeT()); useText(); }
 $('strip').onpointerdown = e => { if (!srcEnd || busy) return; stopSrc(); stopPlay(); const t = stripT(e), s = clip(), m = 12 / $('strip').clientWidth * srcEnd; if (t < s.a - m || t > s.b + m) moveTo(t - (s.b - s.a) / 2); grip = t - s.a; $('strip').setPointerCapture(e.pointerId); };
 $('strip').onpointermove = e => { if (grip !== null) moveTo(stripT(e) - grip); };
-$('strip').onpointerup = $('strip').onpointercancel = () => { if (grip === null) return; grip = null; edited(); playPart(); };
+$('strip').onpointerup = $('strip').onpointercancel = () => { if (grip === null) return; grip = null; edited(); };
 $('strip').onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d && srcEnd) { e.preventDefault(); stopSrc(); moveTo(clip().a + d * (e.shiftKey ? 1 : F)); edited(); } };
 const edited = () => { fitDur(); clipList(); reload(); commit(); };
-function setLen(v) { stopSrc(); const s = clip(); s.b = Math.min(srcEnd, s.a + v); s.a = Math.max(0, s.b - v); fitDur(); goNeedle(s.b - F); useText(); reload(); }
+function setLen(v) { stopSrc(); const s = clip(); if (edge === 'first') { s.b = Math.min(srcEnd, s.a + v); s.a = Math.max(0, s.b - v); } else { s.a = Math.max(0, s.b - v); s.b = Math.min(srcEnd, s.a + v); } fitDur(); goNeedle(edgeT());   // 合わせている側は動かさない
+  useText(); reload(); }
 function useText() {                                             // 動画と結果画面が何秒ずつになるか
   const s = clip(); if (!s) return; const a = R.hit() / FPS, b = S.dur - a, t = v => (+v.toFixed(1)) + '秒'; $('fl-v').textContent = '動画 ' + t(a); $('fl-r').lastChild.textContent = '結果画面 ' + t(b); $('strip').setAttribute('aria-valuetext', `${s.a.toFixed(1)}秒から${s.b.toFixed(1)}秒`);
 }
@@ -324,7 +327,7 @@ function cutT() { const s = clip(); return Math.round((s.a + (s.b - s.a) * cutAt
 function showCut() { stopSrc(); goNeedle(cutT()); Rs['c-split'][0].o.textContent = needle.toFixed(1) + '秒'; }
 all('.seg button').forEach(b => b.onclick = () => {
   sub[b.parentElement.dataset.seg] = b.dataset.p; stopPlay(); stopSrc(); sync(); if (tab === 't-cut') { toEnd(); draw(); } if (tab !== 't-edit' || !S.clips) return;
-  if (sub.edit === 'split') showCut(); else goNeedle(sub.edit === 'frame' ? S.clips.at(-1).b - F : clip().a);
+  if (sub.edit === 'split') showCut(); else { goNeedle(edgeT()); playPart(500); }
 });
 $('e-split').onclick = () => { stopSrc(); const c = clip(), t = cutT(); if (t <= c.a || t >= c.b) return; const n = newClip(t, c.b, c.sp); c.b = t; S.clips.splice(S.clips.indexOf(c) + 1, 0, n); csel = n.id; cutAt.at = .5; edited(); };
 function clipList() {
@@ -338,14 +341,39 @@ function clipList() {
   });
   const l = Rs['c-len'][0]; l.el.max = Math.min(17, Math.ceil(srcEnd * 10) / 10); l.show(); Rs['c-clip'][0].show(); Rs['c-split'][0].o.textContent = cutT().toFixed(1) + '秒'; useText(); drawStrip();
 }
-let want = false, stale = false;                                 // want: 読み込みが済んだら最後の画面を見せる　stale: 読み直しの途中
+let stale = false;                                               // 読み直しの途中
 const lead = () => S.tr === 'fade' ? Math.min(R.hit(), Math.round(S.fadeLen * FPS)) : 0;
-function playPart() {                                            // 指を離したら、選んだところを見せて、そのまま最後の画面の演出まで続ける
-  if (!vid || !S.clips) return; const s = clip(), me = vid, end = S.clips.at(-1) === s, to = Math.max(s.a, s.b - F - (end ? lead() / FPS * s.sp : 0)); srcView = true; me.v.currentTime = s.a; me.v.playbackRate = s.sp; me.on = true; me.v.play().catch(() => stopSrc());
-  const step = () => { if (!me.on || me !== vid) return; if (me.v.currentTime >= to || me.v.ended) { stopSrc(to); if (end) { if (pend) tryEnd(); else if (stale) want = true; else playEnd(); } return; } needle = Math.max(s.a, me.v.currentTime); drawStrip(); paintView(); requestAnimationFrame(step); }; requestAnimationFrame(step);
+// 決定前は、選んだところを結果画面まで繰り返し見せる（音なし）。「停止」を押すまで続き、押したら「再生」まで動かない
+let edge = 'last', looping = true, lp = null, lt, finger = false;   // edge: 最初と最後のどちらの場面で合わせるか
+for (const [e, v] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false]]) document.addEventListener(e, () => { finger = v; }, true);
+const edgeT = () => { const c = sub.edit === 'use' ? clip() : edge === 'first' ? S.clips[0] : S.clips.at(-1); return edge === 'first' ? c.a : c.b - F; };
+function playPart(ms = 0) {                                      // 指が離れていれば繰り返しを始める
+  clearTimeout(lt); if (!pend || !looping || tab !== 't-edit') return;
+  lt = setTimeout(() => finger ? playPart(150) : startLoop(), ms);
 }
-function playEnd() { want = false; if (busy || tab !== 't-edit' || !frames.length) return; pos = R.hit() - lead(); run(Math.min(R.total(), R.hit() + 66), true); }
-function stopSrc(t) { want = false; tryId++; if (!vid?.on) return; vid.on = false; vid.v.pause(); goNeedle(t ?? vid.v.currentTime); }
+const frame = () => new Promise(ok => requestAnimationFrame(ok));
+async function startLoop() {
+  if (!pend || !vid || busy || job || tab !== 't-edit' || document.hidden) return; stopPlay(); stopSrc(); const me = lp = {}, my = vid, v = my.v; my.on = true; $('play').textContent = '停止';
+  try {
+    while (lp === me) {
+      const hit = R.hit() - lead(), from = edge === 'last' ? Math.max(0, hit - 45) : 0; let k = 0;
+      for (const c of [...S.clips]) {                            // 元の動画を、使う順に流す
+        const n = nf(c), i = Math.max(from, k), e = Math.min(hit, k + n); if (i < e) {
+          const t = c.a + (i - k) * c.sp / FPS, to = c.a + (e - k) * c.sp / FPS - F; const p = new Promise(ok => v.addEventListener('seeked', ok, { once: true })); v.currentTime = t; await limit(p, 4000); if (lp !== me) return;
+          v.playbackRate = c.sp; await v.play(); if (lp !== me) return; srcView = true;
+          while (lp === me && v.currentTime < to && !v.ended) { needle = v.currentTime; pos = Math.min(e - 1, Math.max(i, Math.round(i + (needle - t) / c.sp * FPS))); drawStrip(); paintView(); await frame(); }
+          if (lp !== me) return; v.pause();
+        } k += n;
+      }
+      if (!await still() || lp !== me) { if (lp === me) stopSrc(); return; }
+      for (let j = 0; j < R.flashes(); j++) R.red(j); R.final(); if (S.showUI && !R.ui) R.buildUI();   // 重い処理を先に済ませる
+      srcView = false; const p0 = performance.now(), end = Math.min(R.total(), R.hit() + 75);
+      while (lp === me) { const i = hit + Math.floor((performance.now() - p0) / 1000 * FPS); if (i >= end) break; pos = i; paintView(); await frame(); }
+    }
+  } catch (e) { if (lp === me) stopSrc(); }                       // 省電力などで勝手に再生できないときは、「再生」を押してもらう
+}
+function stopSrc() { clearTimeout(lt); if (!lp) return; lp = null; $('play').textContent = '再生'; if (!vid) return; vid.on = false; vid.v.pause(); goNeedle(edgeT()); }
+all('#edge button').forEach(b => b.onclick = () => { edge = b.dataset.v; stopPlay(); stopSrc(); sync(); goNeedle(edgeT()); playPart(500); });
 new ResizeObserver(() => drawStrip()).observe($('strip'));
 
 // ---- プレビュー ----
@@ -354,8 +382,9 @@ function paintView() {
   $('time').textContent = (pos / FPS).toFixed(2) + '秒'; $('seek').value = pos;
   vx.setTransform(1, 0, 0, 1, 0, 0); if (!R.base) return;
   if (tab === 't-edit' && srcView && !playing && vid?.v.readyState >= 2) {
-    const v = vid.v; paint(vx, { displayWidth: v.videoWidth, displayHeight: v.videoHeight, draw: (x, ...a) => x.drawImage(v, ...a) }, 960, 540); $('time').textContent = '元動画'; if (sub.edit === 'frame' && !moved) cross(); return;
+    const v = vid.v; paint(vx, { displayWidth: v.videoWidth, displayHeight: v.videoHeight, draw: (x, ...a) => x.drawImage(v, ...a) }, 960, 540); $('time').textContent = lp ? '音なし' : '元動画'; if (pend && !lp && edge === 'last' && sub.edit !== 'split' && needle >= S.clips.at(-1).b - F * 1.5 && needle <= S.clips.at(-1).b) { vx.save(); vx.scale(960 / W, 540 / H); R.inks(vx); vx.restore(); } if (sub.edit === 'frame' && !moved) cross(); return;
   }
+  if (lp) $('time').textContent = '音なし';
   scr ||= canvas(); const x = scr.getContext('2d'); R.drawFrame(x, pos, B.motion ? frames[Math.min(pos, frames.length - 1)] : PLAIN); vx.drawImage(scr, 0, 0, 960, 540);
   if (mode() === 'hit' && !playing) { const X = S.hx * 9.6, Y = S.hy * 5.4; for (const [c, w] of [['#fff', 6], ['#be0f22', 3]]) { vx.strokeStyle = c; vx.lineWidth = w; vx.beginPath(); vx.arc(X, Y, 18, 0, 7); vx.moveTo(X - 30, Y); vx.lineTo(X + 30, Y); vx.moveTo(X, Y - 30); vx.lineTo(X, Y + 30); vx.stroke(); } }
 }
@@ -368,8 +397,10 @@ $('seek').oninput = e => { stopPlay(); stopSrc(); if (pend && tab === 't-edit') 
 const parts = () => [['mo', S.volM, 0], ['bgm', S.volB, 0], ['voice', S.volV, S.voiceAt], ['se', S.volE, 0]].filter(p => A[p[0]] && p[1] > 0);
 function play1(c, dest, from, at) { for (const [k, v, t] of parts()) { const s = c.createBufferSource(), g = c.createGain(); s.buffer = A[k]; g.gain.value = v / 100; s.connect(g).connect(dest); if (c === actx) (play1.g ||= {})[k] = g; const o = from - t; if (o < A[k].duration) s.start(at + Math.max(0, -o), Math.max(0, o)); (play1.on ||= []).push(s); } }
 let primed = null;
-$('play').onclick = async () => { stopSrc(); if (playing) return stopPlay(); if (pend) { primed = freshAudio(); primed.resume().catch(() => { }); if (!await settle()) { primed = null; return; } pos = 0; }   // iPhoneは、押した瞬間に音の準備をしておかないと鳴らない
-  if (pos >= R.total() - 1) pos = 0; run(R.total()); };
+$('play').onclick = () => {
+  if (lp) { looping = false; return stopSrc(); } if (playing) return stopPlay(); if (pend) { looping = true; return startLoop(); }
+  if (pos >= R.total() - 1) pos = 0; run(R.total());
+};
 function peek() { if (busy || $('play').disabled) return; stopPlay(); stopSrc(); pos = Math.max(0, R.hit() - 18 - (S.tr === 'fade' ? Math.round(S.fadeLen * FPS) : 0)); run(Math.min(R.total(), R.hit() + 66)); }   // 切り替わりの前後だけ再生
 // iPhoneは、イヤホンや通話で音の出口が変わると、使い回した再生機能の音が崩れることがある。再生のたびに新しく作る
 function freshAudio() { const o = actx; actx = null; const c = ac(); if (o) setTimeout(() => o.close().catch(() => { }), 200); return c; }
@@ -445,7 +476,7 @@ function sync() {
   if (!cur()) sel = S.layers.find(l => l.type === 'ink')?.id;
   TABS.forEach(t => { $(t[0]).hidden = t[0] !== tab; $('b-' + t[0]).ariaSelected = t[0] === tab; });
   Object.values(Rs).flat().forEach(r => r.show()); for (const k of ['name', 'call', 'l1', 'l2']) if ($('i-' + k).value !== S[k]) $('i-' + k).value = S[k];
-  const press = (box, v) => all(`#${box} button[data-v]`).forEach(b => b.ariaPressed = b.dataset.v === v); press('winner', S.winner); press('tr', S.tr); { const own = !!S.tone && !TONES.some(t => t[0] === S.tone); all('#tones button').forEach(b => b.ariaPressed = b.dataset.c === S.tone); $('tone-l').classList.toggle('on', own); $('tone-l').style.setProperty('--c', own ? S.tone : 'transparent'); $('c-tone').hidden = !S.tone; } $('noise').checked = S.noise; $('noise').parentElement.hidden = S.tr === 'noise'; $('c-noise').hidden = !S.noise && S.tr !== 'noise'; $('c-fade').hidden = S.tr !== 'fade'; $('d-hit').hidden = S.tr === 'fade'; Rs['c-hit'][0].el.parentElement.hidden = $('glow').parentElement.hidden = S.tr === 'noise';
+  const press = (box, v) => all(`#${box} button[data-v]`).forEach(b => b.ariaPressed = b.dataset.v === v); press('winner', S.winner); press('edge', edge); $('edge').hidden = sub.edit === 'split'; press('tr', S.tr); { const own = !!S.tone && !TONES.some(t => t[0] === S.tone); all('#tones button').forEach(b => b.ariaPressed = b.dataset.c === S.tone); $('tone-l').classList.toggle('on', own); $('tone-l').style.setProperty('--c', own ? S.tone : 'transparent'); $('c-tone').hidden = !S.tone; } $('noise').checked = S.noise; $('noise').parentElement.hidden = S.tr === 'noise'; $('c-noise').hidden = !S.noise && S.tr !== 'noise'; $('c-fade').hidden = S.tr !== 'fade'; $('d-hit').hidden = S.tr === 'fade'; Rs['c-hit'][0].el.parentElement.hidden = $('glow').parentElement.hidden = S.tr === 'noise';
   $('glow').checked = S.glow; $('showUI').checked = S.showUI; for (const [k] of [...SRC, ...SND]) { $('n-' + k).textContent = B[k]?.name || 'なし'; if ($('d-' + k)) $('d-' + k).disabled = !B[k]; }
   for (const [k] of SND) $('v-' + k).hidden = !B[k];
   $('mo-n').textContent = !B.motion ? '動画を選ぶと使えます' : hasSnd ? (S.mo ? '入れる' : '入れない') : '音のない動画です'; all('#mo button').forEach(b => { b.disabled = !hasSnd; b.ariaPressed = hasSnd && (b.dataset.v === 'on') === S.mo; }); $('mo-v').hidden = !S.mo || !A.mo; $('duck').checked = S.duck;
@@ -506,7 +537,7 @@ async function save(name, data) {
   try { if (d) await d.save({ filename: name, data }); else if (!window.claude) { const a = document.createElement('a'); a.href = URL.createObjectURL(data); a.download = name; a.click(); } else say('この表示では保存できません。ブラウザでこのページを開いてから保存してください'); } catch (e) { say('保存しませんでした。もう一度押すとやり直せます'); }
 }
 $('res').onplay = () => stopPlay();
-document.addEventListener('visibilitychange', () => { if (document.hidden) stopPlay(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { stopPlay(); stopSrc(); } else playPart(300); });
 // iPhoneは共有の画面から「ビデオを保存」で写真アプリへ入る。使えないときと、ほかの端末は、ふつうに保存する
 const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const toPhotos = b => { try { const f = new File([b], 'victory_result.mp4', { type: 'video/mp4' }); return iOS && !window.claude && navigator.canShare?.({ files: [f] }) ? f : null; } catch { return null; } };

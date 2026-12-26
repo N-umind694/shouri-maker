@@ -165,15 +165,19 @@ export class Renderer {
     const tx = clamp(cx * (1 - z) + sx * k * (z - 1) * W, W * (1 - z), 0), ty = clamp(cy * (1 - z) + sy * k * (z - 1) * H, H * (1 - z), 0);
     x.save(); x.imageSmoothingQuality = 'high'; x.setTransform(z, 0, 0, z, tx, ty);
     if (this.base) x.drawImage(this.toned(), 0, 0);
+    if (!only) this.inks(x, burst);
+    x.restore();
+  }
+  inks(x, burst = 1) {                                           // 墨のレイヤーを下から順に重ねる
+    const S = this.S, cx = S.hx / 100 * W, cy = S.hy / 100 * H;
     for (const l of S.layers) {
-      if (only || !l.on) continue;
+      if (!l.on) continue;
       const im = this.ink(l.src, l.range); if (!im) continue;
       x.save(); x.globalAlpha = l.o / 100;
       x.translate(cx, cy); x.scale(burst, burst); x.translate(-cx, -cy);
       x.translate(W / 2 + l.x / 100 * W, H / 2 + l.y / 100 * H); x.rotate(l.r * Math.PI / 180); x.scale(l.s / 100 * (l.fh ? -1 : 1), l.s / 100 * (l.fv ? -1 : 1));
       x.drawImage(im, -W / 2, -H / 2); x.restore();
     }
-    x.restore();
   }
   final() { if (!this.done) { this.done = canvas(); this.stack(ctxOf(this.done, true)); } return this.done; }
   impact(j) { const p = this.S.power / 100; return [1 + (ZOOM[j] - 1) * p, ...SHAKE[j], 1 + (BURST[j] - 1) * p]; }
