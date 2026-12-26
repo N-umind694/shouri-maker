@@ -143,6 +143,16 @@ export class Renderer {
     for (let i = 0; i < p.length; i += 4) for (let k = 0; k < 3; k++) p[i + k] = p[i + k] * 1.3 - b[i + k] * .3;
     x.putImageData(d, 0, 0); this.base = o;
   }
+  toned() {                                                      // 結果画面の色味。明るさは変えず、色だけをイメージカラーへ少し寄せる
+    const { tone, toneAmt } = this.S; if (!tone || !toneAmt) return this.base;
+    if (this.tn?.b === this.base && this.tn.k === tone + toneAmt) return this.tn.c;
+    const c = canvas(), x = ctxOf(c, true); x.drawImage(this.base, 0, 0); const d = x.getImageData(0, 0, W, H), p = d.data, v = [1, 3, 5].map(i => parseInt(tone.slice(i, i + 2), 16)), m = .299 * v[0] + .587 * v[1] + .114 * v[2], k = toneAmt / 100 * .6, [r, g, b] = v.map(n => (n - m) * k);
+    for (let i = 0; i < p.length; i += 4) {
+      const R = p[i], G = p[i + 1], B = p[i + 2], hi = Math.max(R, G, B), l = (.299 * R + .587 * G + .114 * B) / 255, a = Math.min(1, l * 2.2) * (1 - .45 * l) * (hi ? 1 - .75 * (hi - Math.min(R, G, B)) / hi : 1);   // 色の濃い所（光る目など）と黒には弱くかける
+      p[i] = R + r * a; p[i + 1] = G + g * a; p[i + 2] = B + b * a;
+    }
+    x.putImageData(d, 0, 0); this.tn = { b: this.base, k: tone + toneAmt, c }; return c;
+  }
   ink(src, range) {
     const img = this.A.inks[src]; if (!img) return null;
     const k = src + '|' + range; if (!this.inkCache.has(k)) { const a = src + '|all'; if (!this.inkCache.has(a)) this.inkCache.set(a, keyInk(img.img)); if (range !== 'all') this.inkCache.set(k, splitInk(this.inkCache.get(a), range)); }
@@ -154,7 +164,7 @@ export class Renderer {
     const S = this.S, cx = S.hx / 100 * W, cy = S.hy / 100 * H, k = .45 * S.shake / 100;
     const tx = clamp(cx * (1 - z) + sx * k * (z - 1) * W, W * (1 - z), 0), ty = clamp(cy * (1 - z) + sy * k * (z - 1) * H, H * (1 - z), 0);
     x.save(); x.imageSmoothingQuality = 'high'; x.setTransform(z, 0, 0, z, tx, ty);
-    if (this.base) x.drawImage(this.base, 0, 0);
+    if (this.base) x.drawImage(this.toned(), 0, 0);
     for (const l of S.layers) {
       if (only || !l.on) continue;
       const im = this.ink(l.src, l.range); if (!im) continue;

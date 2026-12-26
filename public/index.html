@@ -23,6 +23,7 @@ dialog{border:1px solid var(--ink);background:var(--bg);color:var(--ink);padding
 #flow{display:flex;margin:8px 0 12px;font-weight:700;font-size:14px;min-height:54px}#flow>span{display:flex;align-items:center;gap:8px;padding:6px 8px;min-width:0}#fl-v{background:var(--red);color:#fff;flex:1 1 0}#fl-r{border:1px solid var(--ink);border-left:0}#fl-r canvas{width:72px;height:auto;flex:none}
 label.r:has(input:disabled){opacity:.35}
 .row.end{margin-top:24px;justify-content:flex-end}
+#tones{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:0 0 14px}#tones button,#tones .file{min-width:0;padding:4px;font-size:13px}#tones button[aria-label]{background:var(--c);border-color:var(--c)}#tones button[aria-label][aria-pressed=true],#tones .on{outline:3px solid var(--ink);outline-offset:2px}#tones .on{box-shadow:inset 0 -8px var(--c)}
 label.r .back{border:0;background:none;padding:0;min-width:0;width:36px;height:44px;min-height:44px;font-size:22px;line-height:1;color:var(--red);justify-content:center}
 #pop{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(20,16,17,.6)}#pop[hidden]{display:none}#pop>div{display:grid;gap:10px;justify-items:center;width:min(280px,calc(100% - 48px));padding:22px 20px;background:var(--bg);color:var(--ink);border:1px solid var(--ink)}#pop span{font-size:52px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums}#pop progress{appearance:none;-webkit-appearance:none;width:100%;height:10px;border:0;border-radius:0;background:var(--line)}#pop progress::-webkit-progress-bar{background:var(--line);border-radius:0}#pop progress::-webkit-progress-value{background:var(--red);border-radius:0}#pop progress::-moz-progress-bar{background:var(--red);border-radius:0}
 </style></head><body>
@@ -93,11 +94,13 @@ ol button{padding:4px 10px}ol .nm{border:0;background:none;text-align:left;justi
     <div id="c-layer"></div><div class="row"><button id="l-fh">左右反転</button><button id="l-fv">上下反転</button><button id="l-dup">複製</button><button id="l-del">削除</button></div></div>
     <div class="row"><button id="l-add">墨を重ねる</button></div></details></section>
 
-<section id="t-cut" hidden><h2>最後の画面への切り替え方</h2><p class="note">押すと、上の画面で切り替わりを再生します。</p>
+<section id="t-cut" hidden><div class="seg" data-seg="cut"><button data-p="way">切り替え方</button><button data-p="tone">色味</button></div>
+  <div data-panel="cut:way"><h2>最後の画面への切り替え方</h2><p class="note">押すと、上の画面で切り替わりを再生します。</p>
   <div class="row" id="tr"><button data-v="red">赤黒</button><button data-v="mono">白黒</button><button data-v="both">赤黒と白黒</button><button data-v="noise">ノイズ</button><button data-v="fade">フェード</button></div>
   <label class="c"><input type="checkbox" id="noise">ノイズを重ねる</label><div id="c-noise"></div><div id="c-fade"></div>
   <details id="d-hit"><summary>細かく調整する</summary><p class="note">上の画面を押すと、寄りと揺れの中心を決められます。</p><div id="c-hit"></div>
-  <label class="c"><input type="checkbox" id="glow">赤黒・白黒の画面で目の光を残す</label></details></section>
+  <label class="c"><input type="checkbox" id="glow">赤黒・白黒の画面で目の光を残す</label></details></div>
+  <div data-panel="cut:tone"><div id="tones"></div><div id="c-tone"></div></div></section>
 
 <section id="t-snd" hidden>
   <div class="src"><div><b>動画の音</b><span id="mo-n"></span></div><div class="row" id="mo" style="margin:0"><button data-v="on">入れる</button><button data-v="off">入れない</button></div></div>
@@ -118,5 +121,5 @@ ol button{padding:4px 10px}ol .nm{border:0;background:none;text-align:left;justi
 <dialog id="ask-r" aria-labelledby="ask-r-t"><h2 id="ask-r-t">全体をリセットしますか？</h2><div class="row"><button value="set" class="main">設定だけ戻す（動画と文字は残す）</button><button value="all">全部消して最初から</button><button value="">やめる</button></div></dialog>
 <dialog id="ask" aria-labelledby="ask-t"><h2 id="ask-t">動画の音も入れますか？</h2><p class="note">あとから「音」タブで変えられます。</p><div class="row"><button value="on" class="main">音ありで入れる</button><button value="off">音なしで入れる</button><button value="">やめる</button></div></dialog>
 <script type="importmap">{"imports":{"mediabunny":"./vendor/mediabunny.min.mjs"}}</script>
-<script type="module" src="./app.js?v=83ad665e"></script>
+<script type="module" src="./app.js?v=ab28f78e"></script>
 </body></html>

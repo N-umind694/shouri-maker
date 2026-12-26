@@ -1,17 +1,17 @@
 import * as MB from './vendor/mediabunny.min.mjs';
-import { Renderer, W, H, FPS, HIT, canvas } from './render.js?v=83f4237f';
+import { Renderer, W, H, FPS, HIT, canvas } from './render.js?v=a389e99b';
 const $ = id => document.getElementById(id), all = q => [...document.querySelectorAll(q)];
 const view = $('view'), vx = view.getContext('2d'), R = new Renderer();
 const layer = (src, range, o = {}) => ({ id: Math.random().toString(36).slice(2, 8), type: 'ink', src, range, on: true, x: 0, y: 0, s: 100, r: 0, o: 100, fh: false, fv: false, ...o });
 const START = () => ({
   name: '', call: 'WIN', l1: '', l2: '', winner: 'left', sl: 1, sr: 0, pct: 100, dur: 8, titleEnd: 2.07,
-  left: { z: 1, x: 50, y: 50 }, right: { z: 1, x: 50, y: 50 }, trimL: 0, trimR: 0, clips: null, tr: 'red', noise: false, noiseLen: .4, fadeLen: .6, red: 2, power: 100, shake: 100, hx: 50, hy: 50, glow: true, showUI: true, grow: 0,
+  left: { z: 1, x: 50, y: 50 }, right: { z: 1, x: 50, y: 50 }, trimL: 0, trimR: 0, clips: null, tone: '', toneAmt: 40, tr: 'red', noise: false, noiseLen: .4, fadeLen: .6, red: 2, power: 100, shake: 100, hx: 50, hy: 50, glow: true, showUI: true, grow: 0,
   layers: [layer('ink3', 'all')], fz: 100, fx: 50, fy: 50, mo: false, volM: 100, duck: true, volB: 100, volV: 100, volE: 100, voiceAt: 0
 });
 let S = START(), A = { inks: {} }, B = {}, sel, tab = 't-edit', frames = [], pos = 239, playing = null, hist = [], busy = false, out = null, loadId = 0;
 R.A = A; R.S = S;
-const sub = { edit: 'use', text: 'name' };                       // タブの中の小さな切り替え
-const mode = () => tab === 't-layer' ? 'layer' : tab === 't-cut' && $('d-hit').open ? 'hit' : tab;
+const sub = { edit: 'use', text: 'name', cut: 'way' };                       // タブの中の小さな切り替え
+const mode = () => tab === 't-layer' ? 'layer' : tab === 't-cut' && sub.cut === 'way' && $('d-hit').open ? 'hit' : tab;
 const work = t => { $('go').textContent = t || 'MP4を書き出す'; };
 const ja = (e, t) => /[ぁ-んァ-ン]/.test(e?.message) ? e.message : t;    // ブラウザが出す英語のエラーは、そのまま見せない
 const NG = 'この動画を読み込めませんでした。SafariかChromeでこのページを開いて、もう一度選んでください';
@@ -52,6 +52,7 @@ const Rs = {
   'c-trim': [range('trimL', '左', 0, 60, 1, 'px', 'motion'), range('trimR', '右', 0, 60, 1, 'px', 'motion')],
   'c-score': [range('sl', '左のスコア', 0, 9, 1, '', 'ui'), range('sr', '右のスコア', 0, 9, 1, '', 'ui'), range('pct', '左の勝率', 0, 100, 1, '%', 'ui')],
   'c-layer': [range('x', '横位置', -100, 100, 1, '%', 'pic', cur), range('y', '縦位置', -100, 100, 1, '%', 'pic', cur), range('s', '大きさ', 20, 300, 1, '%', 'pic', cur), range('r', '回転', -180, 180, 1, '°', 'pic', cur), range('o', '濃さ', 0, 100, 1, '%', 'pic', cur)],
+  'c-tone': [range('toneAmt', '色の濃さ', 5, 100, 5, '%', 'pic')],
   'c-fade': [range('fadeLen', 'フェードの長さ', .1, 1.5, .1, '秒', 'none')],
   'c-noise': [range('noiseLen', 'ノイズの長さ', .1, 1.5, .1, '秒', 'none')],
   'c-hit': [range('red', 'コマ数', 0, 5, 1, '', 'pic'), range('power', '寄りの強さ', 0, 160, 5, '%', 'pic'), range('shake', '揺れの強さ', 0, 200, 5, '%', 'pic')],
@@ -85,7 +86,8 @@ const SEC = {
   'text:win': ['勝敗', () => back('winner', 'sl', 'sr', 'pct')],
   'text:icon': ['アイコンの位置', () => back('left', 'right')],
   't-layer': ['墨', () => { S.layers = [layer('ink3', 'all')]; sel = S.layers[0].id; }],
-  't-cut': ['切り替え', () => back('tr', 'noise', 'noiseLen', 'fadeLen', 'red', 'power', 'shake', 'hx', 'hy', 'glow')],
+  'cut:tone': ['色味', () => back('tone', 'toneAmt')],
+  'cut:way': ['切り替え方', () => back('tr', 'noise', 'noiseLen', 'fadeLen', 'red', 'power', 'shake', 'hx', 'hy', 'glow')],
   't-snd': ['音量', () => { back('volB', 'volV', 'volE', 'voiceAt', 'volM', 'duck'); balance(); }],
   't-more': ['その他', () => { const t = S.trimL || S.trimR; back('showUI', 'trimL', 'trimR'); if (t) reload(); }]
 };
@@ -118,6 +120,10 @@ for (const [k, n, m] of [['name', '1行目（勝者の名前、英字のみ）',
 }
 const choice = (box, k, what) => all(`#${box} button[data-v]`).forEach(b => b.onclick = () => { S[k] = b.dataset.v; sync(); changed(what); });
 choice('winner', 'winner', 'ui');
+const TONES = [['#d8232f', '赤'], ['#f07818', 'オレンジ'], ['#f2c41d', '黄'], ['#1fa35a', '緑'], ['#19b3c7', '水色'], ['#2b5fe0', '青'], ['#8a35d6', '紫'], ['#ef3d8f', 'ピンク']];
+$('tones').innerHTML = '<button data-c="">なし</button>' + TONES.map(([c, n]) => `<button data-c="${c}" aria-label="${n}" style="--c:${c}"></button>`).join('') + '<label class="file" id="tone-l">ほかの色<input type="color" id="tone-c" value="#d8232f"></label>';
+const setTone = c => { S.tone = c; toEnd(); sync(); changed(); };
+all('#tones button').forEach(b => b.onclick = () => setTone(b.dataset.c)); $('tone-c').oninput = e => setTone(e.target.value);
 all('#tr button').forEach(b => b.onclick = () => { S.tr = b.dataset.v; sync(); changed(); peek(); });
 $('noise').onchange = e => { S.noise = e.target.checked; sync(); changed(); peek(); };
 for (const k of ['glow', 'showUI']) $(k).onchange = e => { S[k] = e.target.checked; changed(); };
@@ -287,7 +293,7 @@ function useText() {                                             // 動画と結
 function cutT() { const s = clip(); return Math.round((s.a + (s.b - s.a) * cutAt.at) * FPS) / FPS; }
 function showCut() { stopSrc(); goNeedle(cutT()); Rs['c-split'][0].o.textContent = needle.toFixed(1) + '秒'; }
 all('.seg button').forEach(b => b.onclick = () => {
-  sub[b.parentElement.dataset.seg] = b.dataset.p; stopPlay(); stopSrc(); sync(); if (tab !== 't-edit' || !S.clips) return;
+  sub[b.parentElement.dataset.seg] = b.dataset.p; stopPlay(); stopSrc(); sync(); if (tab === 't-cut') { toEnd(); draw(); } if (tab !== 't-edit' || !S.clips) return;
   if (sub.edit === 'split') showCut(); else goNeedle(sub.edit === 'frame' ? S.clips.at(-1).b - F : clip().a);
 });
 $('e-split').onclick = () => { stopSrc(); const c = clip(), t = cutT(); if (t <= c.a || t >= c.b) return; const n = newClip(t, c.b, c.sp); c.b = t; S.clips.splice(S.clips.indexOf(c) + 1, 0, n); csel = n.id; cutAt.at = .5; edited(); };
@@ -407,7 +413,7 @@ function sync() {
   if (!cur()) sel = S.layers.find(l => l.type === 'ink')?.id;
   TABS.forEach(t => { $(t[0]).hidden = t[0] !== tab; $('b-' + t[0]).ariaSelected = t[0] === tab; });
   Object.values(Rs).flat().forEach(r => r.show()); for (const k of ['name', 'call', 'l1', 'l2']) if ($('i-' + k).value !== S[k]) $('i-' + k).value = S[k];
-  const press = (box, v) => all(`#${box} button[data-v]`).forEach(b => b.ariaPressed = b.dataset.v === v); press('winner', S.winner); press('tr', S.tr); $('noise').checked = S.noise; $('noise').parentElement.hidden = S.tr === 'noise'; $('c-noise').hidden = !S.noise && S.tr !== 'noise'; $('c-fade').hidden = S.tr !== 'fade'; $('d-hit').hidden = S.tr === 'fade'; Rs['c-hit'][0].el.parentElement.hidden = $('glow').parentElement.hidden = S.tr === 'noise';
+  const press = (box, v) => all(`#${box} button[data-v]`).forEach(b => b.ariaPressed = b.dataset.v === v); press('winner', S.winner); press('tr', S.tr); { const own = !!S.tone && !TONES.some(t => t[0] === S.tone); all('#tones button').forEach(b => b.ariaPressed = b.dataset.c === S.tone); $('tone-l').classList.toggle('on', own); $('tone-l').style.setProperty('--c', own ? S.tone : 'transparent'); $('c-tone').hidden = !S.tone; } $('noise').checked = S.noise; $('noise').parentElement.hidden = S.tr === 'noise'; $('c-noise').hidden = !S.noise && S.tr !== 'noise'; $('c-fade').hidden = S.tr !== 'fade'; $('d-hit').hidden = S.tr === 'fade'; Rs['c-hit'][0].el.parentElement.hidden = $('glow').parentElement.hidden = S.tr === 'noise';
   $('glow').checked = S.glow; $('showUI').checked = S.showUI; for (const [k] of [...SRC, ...SND]) { $('n-' + k).textContent = B[k]?.name || 'なし'; if ($('d-' + k)) $('d-' + k).disabled = !B[k]; }
   for (const [k] of SND) $('v-' + k).hidden = !B[k];
   $('mo-n').textContent = !B.motion ? '動画を選ぶと使えます' : hasSnd ? (S.mo ? '入れる' : '入れない') : '音のない動画です'; all('#mo button').forEach(b => { b.disabled = !hasSnd; b.ariaPressed = hasSnd && (b.dataset.v === 'on') === S.mo; }); $('mo-v').hidden = !S.mo || !A.mo; $('duck').checked = S.duck;
