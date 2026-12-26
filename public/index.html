@@ -106,13 +106,14 @@ ol button{padding:4px 10px}ol .nm{border:0;background:none;text-align:left;justi
   <label class="c"><input type="checkbox" id="showUI">結果画面のメニューとスコアを出す</label>
   <details><summary>最後の絵を画像で保存する</summary><div class="row"><button id="s-frame">最後の絵（PNG）</button></div></details>
   <details><summary>動画の端の黒い線を削る</summary><div id="c-trim"></div></details>
-  <div class="row" style="margin-top:22px"><button id="reset">最初の状態に戻す</button></div>
   <p style="margin:28px 0 0;font-size:13px;text-align:right"><a href="./LICENSES.txt" style="color:var(--sub);text-decoration:none">ライセンス</a></p></section>
 
+<div class="row" style="margin-top:28px;justify-content:flex-end"><button id="reset">リセット</button></div>
 <section id="out" hidden><h2>完成した動画</h2><video id="res" controls playsinline style="width:100%;background:#222"></video><p class="note" id="info"></p><div class="row"><button id="save" class="main">MP4を保存</button></div></section>
 </main></div>
 <div id="pop" role="status" hidden><div><b>動画を読み込み中</b><span id="pop-n">0%</span><progress id="pop-b" max="100" value="0" aria-label="読み込み"></progress></div></div>
+<dialog id="ask-r" aria-labelledby="ask-r-t"><h2 id="ask-r-t">リセットしますか？</h2><div class="row"><button value="set" class="main">設定だけ戻す（動画と文字は残す）</button><button value="all">全部消して最初から</button><button value="">やめる</button></div></dialog>
 <dialog id="ask" aria-labelledby="ask-t"><h2 id="ask-t">動画の音も入れますか？</h2><p class="note">あとから「音」タブで変えられます。</p><div class="row"><button value="on" class="main">音ありで入れる</button><button value="off">音なしで入れる</button><button value="">やめる</button></div></dialog>
 <script type="importmap">{"imports":{"mediabunny":"./vendor/mediabunny.min.mjs"}}</script>
-<script type="module" src="./app.js?v=51159ce2"></script>
+<script type="module" src="./app.js?v=9a15c88e"></script>
 </body></html>

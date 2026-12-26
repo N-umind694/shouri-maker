@@ -105,11 +105,12 @@ async function put(k, blob, name, user, sound) {
 async function addMotion(f) {
   say('');
   const t = await new MB.Input({ source: new MB.BlobSource(f), formats: MB.ALL_FORMATS }).getPrimaryAudioTrack().catch(() => null);
-  let a = 'off'; if (t) { stopPlay(); stopSrc(); const d = $('ask'); if (d.open) d.close(''); d.returnValue = ''; d.showModal(); a = await new Promise(ok => { d.onclose = () => ok(d.returnValue); }); if (!a) return; }
+  let a = 'off'; if (t) { stopPlay(); stopSrc(); a = await ask('ask'); if (!a) return; }
   if (a === 'on') { const c = ac(); if (c.state !== 'running') c.resume().catch(() => { }); }
   await put('motion', f, f.name, true, a === 'on');
 }
-all('#ask button').forEach(b => b.onclick = () => $('ask').close(b.value));
+function ask(id) { const d = $(id); if (d.open) d.close(''); d.returnValue = ''; d.showModal(); return new Promise(ok => { d.onclose = () => ok(d.returnValue); }); }   // 選んだ答え。やめたら空
+all('dialog button').forEach(b => b.onclick = () => b.closest('dialog').close(b.value));
 async function addInk(id, blob, name) { A.inks[id] = { img: await img(blob), name }; B[id] = { blob, name, ink: true }; R.forgetInk(id); }
 const addInks = async e => {
   let id; for (const f of [...e.target.files]) try { id = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); await addInk(id, f, f.name); } catch (err) { say(err.message); id = null; }
@@ -456,6 +457,17 @@ async function boot(reset) {
   } catch (e) { console.error(e); if (!reset) return boot(true); say(ja(e, '読み込めませんでした。ページを開き直してください')); }
 }
 for (const d of ['d-layer', 'd-hit']) $(d).ontoggle = () => { sync(); draw(); };
-$('reset').onclick = async () => { await idb('delete', 'now'); boot(true); };
+// 設定だけ戻す：入れた動画・画像・音と、打った文字は残す。「戻す」で取り消せる
+async function resetSet() {
+  clearTimeout(ht); commit(); const was = JSON.stringify(S), k = S; S = R.S = { ...START(), name: k.name, call: k.call, l1: k.l1, l2: k.l2, mo: k.mo }; sel = csel = undefined; needle = 0; pos = 0; R.dirty();
+  try { if (B.motion) { pop(0); await loadMotion(); } hist.push(was); last = JSON.stringify(S); $('undo').disabled = false; }
+  catch { S = R.S = JSON.parse(was); R.dirty(); if (B.motion) await loadMotion().catch(() => { }); }
+  pop(null); srcView = true; seek(tab === 't-edit' ? 0 : R.total() - 1); if (tab === 't-edit' && S.clips) goNeedle(clip().a); sync(); store();
+}
+$('reset').onclick = async () => {
+  if (busy) return; stopPlay(); stopSrc(); const a = await ask('ask-r'); if (!a) return; say('');
+  if (a === 'set') return resetSet();
+  clearTimeout(ht); clearTimeout(st); out = null; $('out').hidden = true; $('undo').disabled = true; sub.edit = 'use'; sub.text = 'name'; await idb('delete', 'now'); await boot(true); show('t-edit'); srcView = false; seek(0);
+};
 sync(); boot();
 
