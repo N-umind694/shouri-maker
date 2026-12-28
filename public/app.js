@@ -251,16 +251,18 @@ async function openMotion() {
 // 0 ふつうの読み取り → 1 ソフトだけの読み取り → 2 再生用の動画から1コマずつ、の順に、止まったコマから続ける
 let way = { lv: 0 };
 const limit = (p, ms) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error('timeout')), ms); })]).finally(() => clearTimeout(t)); };
+const FORM = 'この動画の形式は、お使いのブラウザで開けません。スマホの編集アプリなどで保存し直すか、別のブラウザで試してください';
 async function* pick(m, ts) {
   const blob = B.motion.blob; if (way.blob !== blob) way = { blob, lv: await m.t.canDecode().catch(() => false) ? 0 : 2 }; const me = way; let i = 0;
   for (; me.lv < 2; me.lv++) {
     const it = new MB.VideoSampleSink(m.t, me.lv ? { hardwareAcceleration: 'prefer-software' } : {}).samplesAtTimestamps(ts.slice(i));
     try { for (;;) { const n = await limit(it.next(), 10000); if (n.done) return; i++; yield n.value; } } catch (e) { console.warn('動画の読み取りをやり直します', me.lv, i, e); } finally { it.return().catch(() => { }); }
   }
-  const v = document.createElement('video'), on = k => new Promise((ok, no) => { v.addEventListener(k, ok, { once: true }); v.addEventListener('error', () => no(new Error('この動画の形式は、お使いのブラウザで開けません。H.264のMP4を使ってください')), { once: true }); });
+  const v = document.createElement('video'), on = k => new Promise((ok, no) => { v.addEventListener(k, ok, { once: true }); v.addEventListener('error', () => no(new Error(FORM)), { once: true }); });
   v.muted = v.playsInline = true; v.preload = 'auto'; v.src = URL.createObjectURL(blob);
   try {
-    const ready = on('loadeddata'); v.load(); await limit(ready, 15000); await limit(v.play(), 2000).catch(() => { }); v.pause();
+    const ready = on('loadeddata'); v.load(); await limit(ready, 15000); if (!v.videoWidth) throw new Error(FORM);   // 音だけ再生できて絵が出ない形式
+    await limit(v.play(), 2000).catch(() => { }); v.pause();
     for (; i < ts.length; i++) { if (Math.abs(v.currentTime - ts[i]) > .001 || v.seeking) { const s = on('seeked'); v.currentTime = ts[i]; await limit(s, 10000); } yield { displayWidth: v.videoWidth, displayHeight: v.videoHeight, draw: (x, ...a) => x.drawImage(v, ...a), close() { } }; }
   } finally { v.pause(); URL.revokeObjectURL(v.src); v.removeAttribute('src'); v.load(); }
 }
