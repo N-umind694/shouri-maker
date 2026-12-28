@@ -35,10 +35,21 @@ function commit() { const j = JSON.stringify(S); if (j !== last) { hist.push(las
 $('undo').onclick = async () => { commit(); if (!hist.length) return; const a = S; last = hist.pop(); S = R.S = JSON.parse(last); $('undo').disabled = !hist.length; R.dirty(); sync(); store(); if (['dur', 'trimL', 'trimR', 'clips', 'fz', 'fx', 'fy'].some(k => JSON.stringify(a[k]) !== JSON.stringify(S[k]))) { if (tab === 't-edit' && B.motion) { mark(); clipList(); bars(); goNeedle(edgeT()); } else await loadMotion(); } else if (a.mo !== S.mo) await loadSound(); draw(); };
 
 // ---- 素材を選ぶ欄 ----
+// Androidの写真選択画面から来たファイルは、中身を読めないことや、後から読めなくなることがある。画像と動画以外の種類も混ぜて別の選択画面を開かせ、選んだ直後に中身を写し取る
+const DROID = /Android/.test(navigator.userAgent), ANY = DROID ? ',application/octet-stream' : '';
+const GONE = 'この端末からファイルを受け取れませんでした（形式の問題ではありません）。もう一度選ぶか、「ファイル」アプリから選んでください';
+const opens = b => b.slice(0, 1).arrayBuffer().then(() => true, () => false);
+async function takeFile(f, tell) {
+  if (!f.size) throw new Error('ファイルの中身が空です。元のファイルが再生できるか確かめて、もう一度選んでください');
+  const read = async (a, b) => { for (let n = 0; ; n++) try { return await f.slice(a, b).arrayBuffer(); } catch (e) { console.warn('ファイルを読めません', n, a, e); if (n === 3) throw new Error(GONE); await new Promise(ok => setTimeout(ok, 250 << n)); } };
+  if (!DROID) { await read(0, 1); return f; }
+  const part = 8 << 20, got = []; for (let a = 0; a < f.size; a += part) { got.push(new Blob([await read(a, a + part)])); tell?.(Math.min(100, Math.round((a + part) / f.size * 100))); }
+  return new Blob(got, { type: f.type });
+}
 const SRC = [['motion', '勝利モーション動画', 'video/*'], ['left', '左のアイコン', 'image/*'], ['right', '右のアイコン', 'image/*']], SND = [['bgm', 'BGM'], ['voice', '声'], ['se', '効果音']];
 function srcRow(box, k, name, accept, del) {
-  const d = document.createElement('div'); d.className = 'src'; d.innerHTML = `<div><b>${name}</b><span id="n-${k}"></span></div><div class="row" style="margin:0"><label class="file">選ぶ<input type="file" id="f-${k}" accept="${accept}"></label>${del ? `<button id="d-${k}">外す</button>` : ''}</div>`; $(box).append(d); if (del) { const v = document.createElement('div'); v.id = 'v-' + k; $(box).append(v); }
-  $('f-' + k).onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { if (k === 'motion') await addMotion(f); else await put(k, f, f.name, true); } catch (err) { console.warn(err); say(ja(err, k === 'motion' ? NG : 'このファイルは読み込めませんでした')); } };
+  const d = document.createElement('div'); d.className = 'src'; d.innerHTML = `<div><b>${name}</b><span id="n-${k}"></span></div><div class="row" style="margin:0"><label class="file">選ぶ<input type="file" id="f-${k}" accept="${accept.includes('audio') ? accept : accept + ANY}"></label>${del ? `<button id="d-${k}">外す</button>` : ''}</div>`; $(box).append(d); if (del) { const v = document.createElement('div'); v.id = 'v-' + k; $(box).append(v); }
+  $('f-' + k).onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { if (k === 'motion') await addMotion(f); else await put(k, await takeFile(f), f.name, true); } catch (err) { console.warn(err); say(ja(err, k === 'motion' ? NG : 'このファイルは読み込めませんでした')); } };
   if (del) $('d-' + k).onclick = () => { delete B[k]; delete A[k]; balance(); sync(); stopPlay(); store(); };
 }
 SRC.forEach(s => srcRow(s[0] === 'motion' ? 'src-v' : 'src-i', ...s)); SND.forEach(s => srcRow('snds', ...s, 'audio/*,video/mp4,video/quicktime,.m4a,.mp3,.wav', true));
@@ -168,17 +179,17 @@ async function put(k, blob, name, user, sound) {
 }
 // 音のある動画だけ、音ありか音なしかを聞いてから入れる
 async function addMotion(f) {
-  say('');
+  say(''); const name = f.name; if (DROID) pop(0); try { f = await takeFile(f, pop); } finally { if (DROID) pop(null); }
   const t = await new MB.Input({ source: new MB.BlobSource(f), formats: MB.ALL_FORMATS }).getPrimaryAudioTrack().catch(() => null);
   let a = 'off'; if (t) { stopPlay(); stopSrc(); a = await ask('ask'); if (!a) return; }
   if (a === 'on') { const c = ac(); if (c.state !== 'running') c.resume().catch(() => { }); }
-  await put('motion', f, f.name, true, a === 'on');
+  await put('motion', f, name, true, a === 'on');
 }
 function ask(id) { const d = $(id); if (d.open) d.close(''); d.returnValue = ''; d.showModal(); return new Promise(ok => { d.onclose = () => ok(d.returnValue); }); }   // 選んだ答え。やめたら空
 all('dialog button').forEach(b => b.onclick = () => b.closest('dialog').close(b.value));
 async function addInk(id, blob, name) { A.inks[id] = { img: await img(blob), name }; B[id] = { blob, name, ink: true }; R.forgetInk(id); }
 const addInks = async e => {
-  let id; for (const f of [...e.target.files]) try { id = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); await addInk(id, f, f.name); } catch (err) { say(err.message); id = null; }
+  let id; for (const f of [...e.target.files]) try { id = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); await addInk(id, await takeFile(f), f.name); } catch (err) { say(err.message); id = null; }
   if (id) useInk(id);
 };
 let actx; const ac = () => actx ||= new (window.AudioContext || window.webkitAudioContext)();
@@ -230,7 +241,10 @@ $('duck').onchange = e => { S.duck = e.target.checked; balance(); Rs['v-mo'][0].
 
 async function openMotion() {
   const input = new MB.Input({ source: new MB.BlobSource(B.motion.blob), formats: MB.ALL_FORMATS }), t = await input.getPrimaryVideoTrack().catch(() => null);
-  if (!t) throw new Error('動画として読み込めませんでした。MP4かMOVを選んでください');
+  if (!t) {
+    if (!await opens(B.motion.blob)) throw new Error(GONE);
+    throw new Error(await input.getPrimaryAudioTrack().catch(() => null) ? 'このファイルには音しか入っていません。映像のある動画を選んでください' : '動画として読み込めませんでした。MP4かMOVを選んでください');
+  }
   return { t, first: await t.getFirstTimestamp(), end: await t.computeDuration() };
 }
 // 動画のコマを順に取り出す。スマホでは読み取り機能が途中で止まることがあるので、
@@ -450,7 +464,7 @@ $('c-len-len').onchange = () => playPart();                       // 長さを�
 function inkGrid() {
   const g = $('inks'); g.textContent = ''; const used = new Set(S.layers.filter(l => l.type === 'ink' && l.on).map(l => l.src));
   for (const [k, v] of Object.entries(A.inks)) { const b = document.createElement('button'), c = canvas(160, 90); c.getContext('2d').drawImage(R.ink(k, 'all'), 0, 0, 160, 90); b.append(c); b.ariaLabel = v.name; b.ariaPressed = used.has(k); b.onclick = () => useInk(k); g.append(b); }
-  const f = document.createElement('label'); f.className = 'file'; f.textContent = '画像を追加'; const i = document.createElement('input'); i.type = 'file'; i.id = 'f-ink'; i.accept = 'image/*'; i.multiple = true; i.onchange = addInks; f.append(i); g.append(f);
+  const f = document.createElement('label'); f.className = 'file'; f.textContent = '画像を追加'; const i = document.createElement('input'); i.type = 'file'; i.id = 'f-ink'; i.accept = 'image/*' + ANY; i.multiple = true; i.onchange = addInks; f.append(i); g.append(f);
 }
 function useInk(k) { let l = cur(); if (!l) { l = layer(k, 'all'); S.layers.push(l); sel = l.id; } l.src = k; l.on = true; toEnd(); sync(); changed(); }
 const toEnd = () => { stopPlay(); if (pos < R.hit() + HIT) seek(R.total() - 1); };
