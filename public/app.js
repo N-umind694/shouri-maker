@@ -1,5 +1,5 @@
 import * as MB from './vendor/mediabunny.min.mjs';
-import { Renderer, W, H, FPS, HIT, canvas } from './render.js?v=d1447d8e';
+import { Renderer, W, H, FPS, HIT, canvas } from './render.js?v=326ee46e';
 const $ = id => document.getElementById(id), all = q => [...document.querySelectorAll(q)];
 const view = $('view'), vx = view.getContext('2d'), R = new Renderer();
 const layer = (src, range, o = {}) => ({ id: Math.random().toString(36).slice(2, 8), type: 'ink', src, range, on: true, x: 0, y: 0, s: 100, r: 0, o: 100, fh: false, fv: false, ...o });
@@ -136,9 +136,9 @@ for (const [box, list] of Object.entries(Rs)) for (const r of list) {
   r.el.oninput = () => { const t = r.get(); if (!t) return; t[r.k] = +r.el.value; r.put(); };
   r.put = () => { r.show(); if (r.what === 'motion' || r.what === 'dur') { reload(); if (r.k === 'sp') clipList(); } else if (r.what === 'len') { setLen(len.v); r.show(); } else if (r.what === 'at') showCut(); else if (r.what === 'frame') { moved = true; framed(); } else if (r.what === 'snd') volume(r.k); else changed(r.what); };
 }
-// 冒頭の大きい文字は A〜Z の大文字だけ用意している。小文字と全角は直し、それ以外は入れない
-const caps = t => t.normalize('NFKC').toUpperCase().replace(/[^A-Z ]/g, '');
-for (const [k, n, m] of [['name', '1行目（勝者の名前、英字のみ）', 60], ['call', '2行目（英字のみ）', 20], ['l1', 'セリフ1行目', 40], ['l2', 'セリフ2行目', 40]]) {
+// 冒頭の大きい文字は A〜Z の大文字と 0〜9 だけ用意している。小文字と全角は直し、それ以外は入れない
+const caps = t => t.normalize('NFKC').toUpperCase().replace(/[^A-Z0-9 ]/g, '');
+for (const [k, n, m] of [['name', '1行目（勝者の名前、英数字のみ）', 60], ['call', '2行目（英数字のみ）', 20], ['l1', 'セリフ1行目', 40], ['l2', 'セリフ2行目', 40]]) {
   const l = document.createElement('label'); l.className = 't'; l.textContent = n; const i = document.createElement('input'); i.id = 'i-' + k; i.maxLength = m; i.placeholder = { name: 'CHARACTER NAME', l1: 'セリフを入力' }[k] || ''; l.append(i); $('c-text').append(l);
   const big = k === 'name' || k === 'call', fix = () => { const v = caps(i.value); if (v === i.value) return; const p = caps(i.value.slice(0, i.selectionStart)).length; i.value = v; i.setSelectionRange(p, p); };
   if (big) { i.autocapitalize = 'characters'; i.style.textTransform = 'uppercase'; i.addEventListener('compositionend', () => { fix(); i.oninput(); }); i.onblur = fix; }
